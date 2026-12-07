@@ -343,6 +343,18 @@ When the backend is running, access interactive OpenAPI documentation at:
 - **Payments**: `POST /api/v1/payments/order`, `POST /api/v1/payments/verify`, `GET /api/v1/payments/{id}`
 - **Admin Governance**: `GET /api/v1/admin/overview`, `GET /api/v1/admin/captains`, `PATCH /api/v1/admin/captains/{id}/verification`, `GET /api/v1/admin/pricing`, `PUT /api/v1/admin/pricing/{category}`, `POST /api/v1/admin/coupons`, `GET /api/v1/admin/audit-logs`
 - **Support & Safety**: `POST /api/v1/support/rating`, `POST /api/v1/support/tickets`, `GET /api/v1/support/tickets/me`
+- **Scheduled Rides**: `POST /api/scheduled-rides`, `GET /api/scheduled-rides/user/{userId}`, `PATCH /api/scheduled-rides/{id}/cancel`, `DELETE /api/scheduled-rides/{id}`
+- **Trusted Contacts & SOS**: `POST /api/trusted-contacts`, `GET /api/trusted-contacts/user/{userId}`, `PUT /api/trusted-contacts/{id}`, `DELETE /api/trusted-contacts/{id}`, `POST /api/trusted-contacts/sos`
+- **Lost & Found**: `POST /api/lost-items`, `GET /api/lost-items/user/{userId}`, `PATCH /api/lost-items/{id}/status`
+- **Dynamic Fare & Promo Coupons**: `POST /api/fares/estimate`, `POST /api/coupons/validate`, `POST /api/coupons`
+- **Driver Reviews & Trip Sharing**: `POST /api/reviews`, `GET /api/reviews/driver/{driverId}/summary`, `POST /api/rides/{rideId}/share`, `GET /api/rides/shared/{token}` (public `/track/:token`)
+- **Ride Pooling, VeloWallet & Loyalty**: `/api/pools/**`, `/api/wallet/**`, `/api/loyalty/**`
+- **B2B CSV Exports, Insights & Subscription Lifecycle**: `GET /api/corporate/{companyId}/invoices/export?month=YYYY-MM`, `GET /api/insights/user/{userId}`, `PATCH /api/subscriptions/{id}/pause|resume|cancel`
+
+### Environment Variables & Local Setup Summary
+- **Backend (`VeloGo-master/backend`)**: `mvn spring-boot:run` (or `mvn test`). Key optional env vars: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `PAYMENT_SIMULATE_MODE` (default `true`), `OSRM_URL`, `NOMINATIM_URL`.
+- **Frontend (`VeloGo-master/frontend`)**: `npm install && npm run dev` (serves on `http://localhost:5173`, proxying `/api` and `/ws` to `http://localhost:8080`). Run `npm run build` and `npm test` to verify.
+- **Swagger UI**: `http://localhost:8080/swagger-ui.html` (OpenAPI spec at `http://localhost:8080/v3/api-docs`).
 
 ---
 
