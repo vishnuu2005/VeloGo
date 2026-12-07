@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useSocket } from '../context/SocketContext';
 import { api } from '../services/api';
+import { couponApi, ValidateCouponResponse } from '../services/couponApi';
 import {
   FareEstimateResponse,
   Ride,
@@ -82,6 +83,9 @@ export const CustomerBookingPage: React.FC = () => {
   // Coupon
   const [couponCode, setCouponCode] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null);
+  const [couponPreview, setCouponPreview] = useState<ValidateCouponResponse | null>(null);
+  const [couponError, setCouponError] = useState<string | null>(null);
+  const [couponValidating, setCouponValidating] = useState(false);
 
   // Active ride state
   const [activeRide, setActiveRide] = useState<Ride | null>(null);
@@ -289,11 +293,37 @@ export const CustomerBookingPage: React.FC = () => {
     }
   }, [pickup.lat, pickup.lng, destination.lat, destination.lng, appliedCoupon, activeRide]);
 
-  const handleApplyCoupon = (e: React.FormEvent) => {
+  const handleApplyCoupon = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (couponCode.trim()) {
-      setAppliedCoupon(couponCode.trim().toUpperCase());
+    const trimmed = couponCode.trim().toUpperCase();
+    if (!trimmed) return;
+    setCouponError(null);
+    setCouponValidating(true);
+    const currentEstimate =
+      estimates?.estimates.find((item) => item.category === selectedCategory)?.totalFare ??
+      estimates?.estimates[0]?.totalFare ??
+      0;
+    try {
+      const validation = await couponApi.validate({
+        code: trimmed,
+        fareAmount: Number(currentEstimate),
+      });
+      setCouponPreview(validation);
+      setAppliedCoupon(validation.code);
+    } catch (err) {
+      setCouponPreview(null);
+      setAppliedCoupon(null);
+      setCouponError(err instanceof Error ? err.message : 'Invalid or expired promo code.');
+    } finally {
+      setCouponValidating(false);
     }
+  };
+
+  const handleRemoveCoupon = () => {
+    setCouponCode('');
+    setAppliedCoupon(null);
+    setCouponPreview(null);
+    setCouponError(null);
   };
 
   // Called when user drags green pickup pin or clicks to set pickup on map
@@ -952,17 +982,34 @@ export const CustomerBookingPage: React.FC = () => {
                   </div>
                   <button
                     type="submit"
-                    className="bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs px-4 py-2.5 rounded-xl transition-colors"
+                    disabled={couponValidating}
+                    className="bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs px-4 py-2.5 rounded-xl transition-colors disabled:opacity-50"
                   >
-                    Apply
+                    {couponValidating ? 'Checking...' : 'Apply'}
                   </button>
+                  {appliedCoupon && (
+                    <button
+                      type="button"
+                      onClick={handleRemoveCoupon}
+                      className="border border-slate-200 hover:bg-slate-50 text-slate-600 font-bold text-xs px-3 py-2.5 rounded-xl transition-colors"
+                    >
+                      Remove
+                    </button>
+                  )}
                 </form>
-                {estimates?.couponApplied && (
+                {couponError && (
+                  <p className="text-xs font-bold text-rose-600 mt-1.5">{couponError}</p>
+                )}
+                {couponPreview ? (
+                  <p className="text-xs font-bold text-emerald-600 mt-1.5 flex items-center gap-1">
+                    ✓ Code '{couponPreview.code}' applied: Save ₹{Number(couponPreview.discountAmount || 0).toFixed(2)} · Total ₹{Number(couponPreview.finalFare || 0).toFixed(2)}
+                  </p>
+                ) : estimates?.couponApplied ? (
                   <p className="text-xs font-bold text-emerald-600 mt-1.5 flex items-center gap-1">
                     ✓ Code '{estimates.couponApplied.code}' applied: Save ₹
                     {Number(estimates.couponApplied.discountAmount || 0).toFixed(2)}
                   </p>
-                )}
+                ) : null}
               </div>
 
               {/* Payment Method toggle */}
