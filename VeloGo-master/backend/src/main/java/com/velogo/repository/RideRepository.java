@@ -52,4 +52,14 @@ public interface RideRepository extends JpaRepository<Ride, String> {
     List<Ride> findByCompanyIdOrderByCreatedAtDesc(String companyId);
 
     long countByCompanyId(String companyId);
+
+    @Query("SELECT COUNT(r), COALESCE(SUM(COALESCE(r.finalFare, r.estimatedFare)), 0) " +
+            "FROM Ride r WHERE r.company.id = :companyId " +
+            "AND r.status = com.velogo.domain.enums.RideStatus.COMPLETED " +
+            "AND r.completedAt BETWEEN :start AND :end")
+    Object[] summarizeCorporateSpendBetween(
+            @Param("companyId") String companyId,
+            @Param("start") java.time.LocalDateTime start,
+            @Param("end") java.time.LocalDateTime end
+    );
 }
