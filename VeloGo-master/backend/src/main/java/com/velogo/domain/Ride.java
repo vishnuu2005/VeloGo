@@ -131,6 +131,18 @@ public class Ride {
     @Builder.Default
     private boolean isSubscriptionFreeRide = false;
 
+    @Column(name = "wheelchair_accessible", nullable = false)
+    @Builder.Default
+    private boolean wheelchairAccessible = false;
+
+    @Column(name = "quiet_ride", nullable = false)
+    @Builder.Default
+    private boolean quietRide = false;
+
+    @Column(name = "extra_luggage", nullable = false)
+    @Builder.Default
+    private boolean extraLuggage = false;
+
     @Column(name = "cancellation_reason", columnDefinition = "TEXT")
     private String cancellationReason;
 

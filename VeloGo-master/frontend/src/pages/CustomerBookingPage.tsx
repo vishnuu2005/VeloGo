@@ -80,6 +80,11 @@ export const CustomerBookingPage: React.FC = () => {
   const [travelerGender, setTravelerGender] = useState<'FEMALE' | 'MALE' | 'OTHER'>('FEMALE');
   const [passengerDeclarationConfirmed, setPassengerDeclarationConfirmed] = useState(true);
 
+  // Accessibility & Ride Preferences
+  const [wheelchairAccessible, setWheelchairAccessible] = useState(false);
+  const [quietRide, setQuietRide] = useState(false);
+  const [extraLuggage, setExtraLuggage] = useState(false);
+
   // Coupon
   const [couponCode, setCouponCode] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null);
@@ -457,6 +462,9 @@ export const CustomerBookingPage: React.FC = () => {
         passengerDeclarationAcknowledged: passengerDeclarationConfirmed,
         billingProfile,
         corporateReason: billingProfile === 'CORPORATE' ? corporateReason.trim() : undefined,
+        wheelchairAccessible,
+        quietRide,
+        extraLuggage,
       });
 
       if (ride.requiresApproval && ride.status === 'REQUESTED') {
@@ -966,6 +974,40 @@ export const CustomerBookingPage: React.FC = () => {
                   )}
                 </div>
               )}
+
+              {/* Accessibility & Ride Preferences */}
+              <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-3.5 space-y-2.5">
+                <p className="text-xs font-bold text-slate-500 uppercase">Ride Preferences</p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <label className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 cursor-pointer">
+                    <span>Wheelchair Access</span>
+                    <input
+                      type="checkbox"
+                      checked={wheelchairAccessible}
+                      onChange={(e) => setWheelchairAccessible(e.target.checked)}
+                      className="h-4 w-4 accent-indigo-600"
+                    />
+                  </label>
+                  <label className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 cursor-pointer">
+                    <span>Quiet Ride</span>
+                    <input
+                      type="checkbox"
+                      checked={quietRide}
+                      onChange={(e) => setQuietRide(e.target.checked)}
+                      className="h-4 w-4 accent-indigo-600"
+                    />
+                  </label>
+                  <label className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 cursor-pointer">
+                    <span>Extra Luggage</span>
+                    <input
+                      type="checkbox"
+                      checked={extraLuggage}
+                      onChange={(e) => setExtraLuggage(e.target.checked)}
+                      className="h-4 w-4 accent-indigo-600"
+                    />
+                  </label>
+                </div>
+              </div>
 
               {/* Coupon / Promo code */}
               <div>

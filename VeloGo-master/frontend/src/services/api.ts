@@ -205,6 +205,9 @@ export const api = {
       passengerDeclarationAcknowledged?: boolean;
       billingProfile?: 'PERSONAL' | 'CORPORATE';
       corporateReason?: string;
+      wheelchairAccessible?: boolean;
+      quietRide?: boolean;
+      extraLuggage?: boolean;
     }) =>
       request<Ride>('/rides', {
         method: 'POST',

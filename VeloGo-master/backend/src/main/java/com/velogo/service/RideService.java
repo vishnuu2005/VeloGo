@@ -268,6 +268,9 @@ public class RideService {
                 .subscription(userSubscription)
                 .subscriptionDiscount(subscriptionDiscount)
                 .isSubscriptionFreeRide(isFreeRide)
+                .wheelchairAccessible(Boolean.TRUE.equals(req.wheelchairAccessible()))
+                .quietRide(Boolean.TRUE.equals(req.quietRide()))
+                .extraLuggage(Boolean.TRUE.equals(req.extraLuggage()))
                 .build();
 
         Ride savedRide = rideRepository.save(ride);
@@ -698,7 +701,10 @@ public class RideService {
                         ? rideWaypointRepository.findByBookingIdOrderByStopOrderAsc(r.getId()).stream()
                                 .map(wp -> new RideDtos.WaypointDto(wp.getStopOrder(), wp.getAddress(), wp.getLegDistanceKm()))
                                 .toList()
-                        : List.of()
+                        : List.of(),
+                r.isWheelchairAccessible(),
+                r.isQuietRide(),
+                r.isExtraLuggage()
         );
     }
 
