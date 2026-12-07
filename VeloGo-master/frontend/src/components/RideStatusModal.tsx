@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Ride, PaymentMethod } from '../types';
 import { api } from '../services/api';
+import { tripShareApi } from '../services/tripShareApi';
 import confetti from 'canvas-confetti';
 import {
   Bike,
@@ -14,6 +15,7 @@ import {
   MapPin,
   Phone,
   Shield,
+  Share2,
   Star,
   XCircle,
   AlertTriangle,
@@ -39,6 +41,26 @@ export const RideStatusModal: React.FC<RideStatusModalProps> = ({
   const [showRatingModal, setShowRatingModal] = useState(false);
   const [showReceiptModal, setShowReceiptModal] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [shareCopied, setShareCopied] = useState(false);
+  const [sharingTrip, setSharingTrip] = useState(false);
+
+  const handleShareTrip = async () => {
+    setSharingTrip(true);
+    setErrorMsg(null);
+    try {
+      const res = await tripShareApi.createShareToken(ride.id);
+      const url = `${window.location.origin}${res.sharePath}`;
+      if (navigator.clipboard) {
+        await navigator.clipboard.writeText(url);
+      }
+      setShareCopied(true);
+      window.setTimeout(() => setShareCopied(false), 2500);
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Unable to generate share link');
+    } finally {
+      setSharingTrip(false);
+    }
+  };
 
   // Trigger celebration confetti on ride complete
   useEffect(() => {
@@ -201,6 +223,20 @@ export const RideStatusModal: React.FC<RideStatusModalProps> = ({
             <p className="text-xs text-slate-500 max-w-sm mx-auto mt-1">
               Captains within your area are receiving your request card with route & fare preview.
             </p>
+          </div>
+        )}
+
+        {['SEARCHING', 'ACCEPTED', 'ARRIVING', 'ARRIVED', 'IN_PROGRESS'].includes(ride.status) && (
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => void handleShareTrip()}
+              disabled={sharingTrip}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
+            >
+              <Share2 className="h-3.5 w-3.5" />
+              {shareCopied ? 'Link Copied!' : sharingTrip ? 'Creating Link...' : 'Share Trip'}
+            </button>
           </div>
         )}
 

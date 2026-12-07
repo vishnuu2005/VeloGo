@@ -16,6 +16,7 @@ import { SubscriptionPlansPage } from './pages/SubscriptionPlansPage';
 import { MoreFeaturesPage } from './pages/MoreFeaturesPage';
 import { FeatureSuitePage } from './features/FeatureSuitePage';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { LiveTripSharePage } from './pages/LiveTripSharePage';
 
 const queryClient = new QueryClient();
 
@@ -62,6 +63,7 @@ export const App: React.FC = () => {
                     <Route path="/register" element={<CustomerRegisterPage />} />
                     <Route path="/captain/register" element={<CaptainRegisterPage />} />
                     <Route path="/safety" element={<SafetyPage />} />
+                    <Route path="/track/:token" element={<LiveTripSharePage />} />
                     <Route
                       path="/customer/features"
                       element={
