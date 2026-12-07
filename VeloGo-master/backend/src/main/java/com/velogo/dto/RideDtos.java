@@ -63,6 +63,12 @@ public class RideDtos {
             List<RouteStepDto> steps
     ) {}
 
+    public record WaypointDto(
+            Integer stopOrder,
+            @NotBlank String address,
+            BigDecimal legDistanceKm
+    ) {}
+
     public record BookRideRequest(
             @NotNull BigDecimal pickupLat,
             @NotNull BigDecimal pickupLng,
@@ -80,8 +86,31 @@ public class RideDtos {
             String travelerGender,
             Boolean passengerDeclarationAcknowledged,
             com.velogo.domain.enums.BillingProfile billingProfile,
-            String corporateReason
+            String corporateReason,
+            List<WaypointDto> waypoints
     ) {
+        public BookRideRequest(
+                BigDecimal pickupLat,
+                BigDecimal pickupLng,
+                String pickupAddress,
+                BigDecimal destLat,
+                BigDecimal destLng,
+                String destAddress,
+                VehicleCategory vehicleCategory,
+                PaymentMethod paymentMethod,
+                String couponCode,
+                Boolean isForSomeoneElse,
+                String travelerName,
+                String travelerPhone,
+                String travelerRelationship,
+                String travelerGender,
+                Boolean passengerDeclarationAcknowledged,
+                com.velogo.domain.enums.BillingProfile billingProfile,
+                String corporateReason
+        ) {
+            this(pickupLat, pickupLng, pickupAddress, destLat, destLng, destAddress, vehicleCategory, paymentMethod, couponCode, isForSomeoneElse, travelerName, travelerPhone, travelerRelationship, travelerGender, passengerDeclarationAcknowledged, billingProfile, corporateReason, null);
+        }
+
         public BookRideRequest(
                 BigDecimal pickupLat,
                 BigDecimal pickupLng,
@@ -99,7 +128,7 @@ public class RideDtos {
                 String travelerGender,
                 Boolean passengerDeclarationAcknowledged
         ) {
-            this(pickupLat, pickupLng, pickupAddress, destLat, destLng, destAddress, vehicleCategory, paymentMethod, couponCode, isForSomeoneElse, travelerName, travelerPhone, travelerRelationship, travelerGender, passengerDeclarationAcknowledged, com.velogo.domain.enums.BillingProfile.PERSONAL, null);
+            this(pickupLat, pickupLng, pickupAddress, destLat, destLng, destAddress, vehicleCategory, paymentMethod, couponCode, isForSomeoneElse, travelerName, travelerPhone, travelerRelationship, travelerGender, passengerDeclarationAcknowledged, com.velogo.domain.enums.BillingProfile.PERSONAL, null, null);
         }
     }
 
@@ -159,6 +188,7 @@ public class RideDtos {
             com.velogo.domain.enums.CorporateApprovalStatus corporateApprovalStatus,
             Boolean requiresApproval,
             BigDecimal subscriptionDiscount,
-            Boolean isSubscriptionFreeRide
+            Boolean isSubscriptionFreeRide,
+            List<WaypointDto> waypoints
     ) {}
 }

@@ -48,6 +48,9 @@ public class RideService {
     private final CorporateService corporateService;
     private final CompanyRepository companyRepository;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private RideWaypointRepository rideWaypointRepository;
+
     private final SecureRandom secureRandom = new SecureRandom();
 
     @Transactional(readOnly = true)
@@ -268,6 +271,21 @@ public class RideService {
                 .build();
 
         Ride savedRide = rideRepository.save(ride);
+
+        if (rideWaypointRepository != null && req.waypoints() != null && !req.waypoints().isEmpty()) {
+            int order = 1;
+            for (RideDtos.WaypointDto wp : req.waypoints()) {
+                RideWaypoint entity = RideWaypoint.builder()
+                        .id(UUID.randomUUID().toString())
+                        .bookingId(savedRide.getId())
+                        .stopOrder(wp.stopOrder() != null ? wp.stopOrder() : order)
+                        .address(wp.address().trim())
+                        .legDistanceKm(wp.legDistanceKm())
+                        .build();
+                rideWaypointRepository.save(entity);
+                order++;
+            }
+        }
 
         if (requiresCorporateApproval && corporateService != null) {
             corporateService.createApprovalRequest(savedRide, customer, fare.totalFare(), req.corporateReason());
@@ -675,7 +693,12 @@ public class RideService {
                 r.getCorporateApprovalStatus() != null ? r.getCorporateApprovalStatus() : com.velogo.domain.enums.CorporateApprovalStatus.NOT_REQUIRED,
                 r.isRequiresApproval(),
                 r.getSubscriptionDiscount() != null ? r.getSubscriptionDiscount() : BigDecimal.ZERO,
-                r.isSubscriptionFreeRide()
+                r.isSubscriptionFreeRide(),
+                rideWaypointRepository != null
+                        ? rideWaypointRepository.findByBookingIdOrderByStopOrderAsc(r.getId()).stream()
+                                .map(wp -> new RideDtos.WaypointDto(wp.getStopOrder(), wp.getAddress(), wp.getLegDistanceKm()))
+                                .toList()
+                        : List.of()
         );
     }
 
