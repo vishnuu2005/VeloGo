@@ -1,6 +1,8 @@
-import React, { useMemo, useState } from 'react';
-import { BarChart3, CalendarDays, CarFront, IndianRupee, Route, TrendingUp } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { BarChart3, CalendarDays, CarFront, IndianRupee, Leaf, Route, TrendingUp } from 'lucide-react';
 import { Ride } from '../../types';
+import { useAuth } from '../../context/AuthContext';
+import { insightsApi, UserInsightsResponse } from '../../services/insightsApi';
 import { summarizeRideHistory, calculateCancellationRate, calculateCompletionRate, roundTo } from '../featureAlgorithms';
 import { formatCurrency } from '../featureValidation';
 import { buildRideHistoryRows, createReport, downloadReport } from '../featureCsv';
@@ -15,8 +17,26 @@ const rangeOptions: Array<{ value: Range; label: string }> = [
 ];
 
 export const TravelAnalyticsModule: React.FC<Props> = ({ rides, loading, onRefresh }) => {
+  const { user } = useAuth();
   const [range, setRange] = useState<Range>('ALL');
   const [activeView, setActiveView] = useState<'spending' | 'vehicles' | 'destinations'>('spending');
+  const [liveInsights, setLiveInsights] = useState<UserInsightsResponse | null>(null);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    let cancelled = false;
+    insightsApi
+      .getUserInsights(user.id)
+      .then((data) => {
+        if (!cancelled) setLiveInsights(data);
+      })
+      .catch(() => {
+        // fallback to client ride history summary if insights endpoint is unavailable
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id]);
   const filtered = useMemo(() => {
     const now = new Date();
     const start = new Date(now);
@@ -44,7 +64,7 @@ export const TravelAnalyticsModule: React.FC<Props> = ({ rides, loading, onRefre
 
   return <section className="space-y-5">
     <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end"><div><h2 className="text-xl font-black text-slate-900">Travel analytics</h2><p className="mt-1 text-sm text-slate-500">Understand your completed trips, spending and travel habits.</p></div><div className="flex flex-wrap gap-2"><select value={range} onChange={(event) => setRange(event.target.value as Range)} className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold">{rangeOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select><button onClick={() => downloadReport(createReport('velogo-ride-history', buildRideHistoryRows(filtered)))} className="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-bold text-indigo-700">Export CSV</button>{onRefresh && <button onClick={onRefresh} className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600">Refresh</button>}</div></div>
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"><Kpi icon={<CarFront className="h-5 w-5" />} label="Completed rides" value={insight.completedRides.toLocaleString()} detail={`${completionRate}% completion rate`} /><Kpi icon={<IndianRupee className="h-5 w-5" />} label="Total spend" value={formatCurrency(insight.totalSpend)} detail={`Average ${formatCurrency(averageFare)} per ride`} /><Kpi icon={<Route className="h-5 w-5" />} label="Distance travelled" value={`${insight.totalDistanceKm.toLocaleString()} km`} detail={`${insight.averageDistanceKm} km average ride`} /><Kpi icon={<TrendingUp className="h-5 w-5" />} label="Estimated time saved" value={`${insight.estimatedTimeSavedMinutes} min`} detail="Illustrative comparison only" /></div>
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"><Kpi icon={<CarFront className="h-5 w-5" />} label="Completed rides" value={insight.completedRides.toLocaleString()} detail={`${completionRate}% completion rate`} /><Kpi icon={<IndianRupee className="h-5 w-5" />} label="Total spend" value={formatCurrency(liveInsights ? liveInsights.totalSpend : insight.totalSpend)} detail={`Average ${formatCurrency(averageFare)} per ride`} /><Kpi icon={<Route className="h-5 w-5" />} label="Distance travelled" value={`${insight.totalDistanceKm.toLocaleString()} km`} detail={`${insight.averageDistanceKm} km average ride`} /><Kpi icon={<Leaf className="h-5 w-5" />} label="Estimated CO2 saved" value={`${liveInsights ? liveInsights.estimatedCo2SavedKg : roundTo(insight.completedRides * 1.85, 2)} kg`} detail={liveInsights ? `Peak day: ${liveInsights.peakTravelDay}` : 'Based on completed rides'} /></div>
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(280px,1fr)]"><div className="rounded-2xl border border-slate-200 bg-white p-5"><div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-extrabold text-slate-900">Your travel patterns</h3><p className="mt-1 text-xs text-slate-500">A summary based on the selected date range.</p></div><div className="flex rounded-xl bg-slate-100 p-1">{(['spending', 'vehicles', 'destinations'] as const).map((view) => <button key={view} onClick={() => setActiveView(view)} className={`rounded-lg px-2.5 py-1.5 text-[10px] font-bold capitalize ${activeView === view ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`}>{view}</button>)}</div></div>
       {activeView === 'spending' && <div className="mt-6 space-y-4">{insight.monthlySpend.length === 0 ? <Empty /> : insight.monthlySpend.map((month) => <div key={month.month}><div className="mb-1 flex justify-between text-xs"><span className="font-bold text-slate-600">{formatMonth(month.month)}</span><span className="text-slate-500">{formatCurrency(month.amount)} · {month.rides} rides</span></div><div className="h-3 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-indigo-500" style={{ width: `${Math.max(2, month.amount / maxMonthlySpend * 100)}%` }} /></div></div>)}</div>}
       {activeView === 'vehicles' && <div className="mt-6 space-y-4">{insight.vehicleBreakdown.length === 0 ? <Empty /> : insight.vehicleBreakdown.map((vehicle) => <div key={vehicle.vehicle}><div className="mb-1 flex justify-between text-xs"><span className="font-bold text-slate-600">{vehicle.vehicle.replace('_', ' ')}</span><span className="text-slate-500">{vehicle.rides} rides · {vehicle.share}%</span></div><div className="h-3 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-emerald-500" style={{ width: `${vehicle.rides / maxVehicleCount * 100}%` }} /></div></div>)}</div>}
