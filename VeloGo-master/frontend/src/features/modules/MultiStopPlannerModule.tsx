@@ -1,9 +1,10 @@
-import React, { useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, Bookmark, Clock3, GripVertical, MapPin, Plus, Route, Trash2 } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowDown, ArrowUp, Bookmark, Clock3, GripVertical, Loader2, MapPin, Plus, Route, Trash2, Zap } from 'lucide-react';
 import { createFeatureRecord, MultiStopRoute, RouteStop, VehicleChoice } from '../featureModels';
 import { appendRecord, readCollection, recordAudit, updateCollection } from '../featureStorage';
 import { estimateFare, estimateRouteFromDistances } from '../featureAlgorithms';
 import { firstIssue, getVehicleLabel, validateRequiredText, validateRouteStops } from '../featureValidation';
+import { DynamicFareEstimateResponse, fareApi } from '../../services/fareApi';
 
 interface Props { userId: string; onNotice: (message: string, tone?: 'success' | 'error' | 'info') => void; }
 const inputClass = 'w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-400 focus:ring-2 focus:ring-sky-100';
@@ -18,6 +19,58 @@ export const MultiStopPlannerModule: React.FC<Props> = ({ userId, onNotice }) =>
   const [filter, setFilter] = useState<'ALL' | 'FAVORITES'>('ALL');
   const [expandedRoute, setExpandedRoute] = useState<string | null>(null);
   const [distanceInputs, setDistanceInputs] = useState<Record<string, string>>({});
+  const [liveFare, setLiveFare] = useState<DynamicFareEstimateResponse | null>(null);
+  const [fareLoading, setFareLoading] = useState(false);
+  const [fareError, setFareError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const pickup = stops[0]?.address?.trim() || '';
+    const drop = stops[stops.length - 1]?.address?.trim() || '';
+    if (!pickup || !drop) {
+      setLiveFare(null);
+      setFareError(null);
+      return;
+    }
+
+    const waypoints = stops
+      .slice(1, -1)
+      .filter((stop) => stop.address.trim().length > 0)
+      .map((stop) => ({ address: stop.address.trim() }));
+
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      setFareLoading(true);
+      setFareError(null);
+      try {
+        const now = new Date();
+        const localIso = new Date(now.getTime() - now.getTimezoneOffset() * 60_000)
+          .toISOString()
+          .slice(0, 19);
+        const result = await fareApi.estimate({
+          pickup,
+          drop,
+          waypoints,
+          timestamp: localIso,
+        });
+        if (!cancelled) {
+          setLiveFare(result);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setFareError(err instanceof Error ? err.message : 'Unable to calculate live fare.');
+        }
+      } finally {
+        if (!cancelled) {
+          setFareLoading(false);
+        }
+      }
+    }, 350);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [stops]);
 
   const visibleRoutes = useMemo(() => routes.filter((route) => filter === 'ALL' || route.isFavorite), [routes, filter]);
   const totalDwell = stops.reduce((sum, stop) => sum + stop.dwellMinutes, 0);
@@ -99,6 +152,46 @@ export const MultiStopPlannerModule: React.FC<Props> = ({ userId, onNotice }) =>
       <label className="block"><span className="mb-1.5 block text-xs font-bold uppercase text-slate-500">Description</span><input className={inputClass} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="What is this route for?" /></label>
       <div className="space-y-2"><div className="flex items-center justify-between"><h3 className="font-extrabold text-slate-800">Your stop sequence</h3><span className="text-xs text-slate-400">{stops.length} / 12 stops</span></div>{stops.map((stop, index) => <div key={stop.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3"><span className={`rounded-lg p-2 ${stop.kind === 'PICKUP' ? 'bg-emerald-100 text-emerald-700' : stop.kind === 'DROPOFF' ? 'bg-rose-100 text-rose-700' : 'bg-sky-100 text-sky-700'}`}><MapPin className="h-4 w-4" /></span><div className="min-w-0 flex-1"><p className="mb-1 text-[10px] font-black uppercase tracking-wide text-slate-400">{stop.kind === 'WAYPOINT' ? `Waypoint ${index}` : stop.kind}</p><input className={inputClass} value={stop.address} onChange={(event) => updateStop(stop.id, { address: event.target.value })} placeholder="Enter a place or address" /></div><label className="w-24"><span className="mb-1 block text-[10px] font-bold text-slate-400">Minutes here</span><input className={inputClass} type="number" min="0" max="240" value={stop.dwellMinutes} onChange={(event) => updateStop(stop.id, { dwellMinutes: Number(event.target.value) })} /></label>{stop.kind === 'WAYPOINT' && <div className="flex gap-1"><button type="button" title="Move up" disabled={index <= 1} onClick={() => moveStop(index, -1)} className="rounded-lg border bg-white p-2 disabled:opacity-30"><ArrowUp className="h-3.5 w-3.5" /></button><button type="button" title="Move down" disabled={index >= stops.length - 2} onClick={() => moveStop(index, 1)} className="rounded-lg border bg-white p-2 disabled:opacity-30"><ArrowDown className="h-3.5 w-3.5" /></button><button type="button" title="Remove stop" onClick={() => removeStop(stop.id)} className="rounded-lg border border-rose-100 bg-white p-2 text-rose-500"><Trash2 className="h-3.5 w-3.5" /></button></div>}</div>)}</div>
       <div className="flex flex-wrap items-center justify-between gap-3"><button type="button" disabled={!canAddStop} onClick={addWaypoint} className="inline-flex items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-sm font-bold text-sky-700 disabled:opacity-40"><Plus className="h-4 w-4" /> Add a stop</button><div className="text-xs text-slate-500">Total stop time: <strong>{totalDwell} min</strong></div><button className="rounded-xl bg-sky-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-sky-700">Save route</button></div>
+      {(fareLoading || liveFare || fareError) && (
+        <div className="rounded-xl border border-sky-100 bg-sky-50/70 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-extrabold uppercase tracking-wide text-sky-900">
+              Live Multi-Stop Fare Breakdown
+            </span>
+            {liveFare && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
+                <Zap className="h-3 w-3" /> {liveFare.peakWindowLabel} ({liveFare.surgeMultiplier}x)
+              </span>
+            )}
+          </div>
+          {fareLoading ? (
+            <div className="mt-2 flex items-center gap-2 text-xs text-slate-500">
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-600" /> Recalculating fare & ETA...
+            </div>
+          ) : fareError ? (
+            <p className="mt-2 text-xs font-semibold text-rose-600">{fareError}</p>
+          ) : liveFare ? (
+            <div className="mt-3 grid gap-2 text-xs sm:grid-cols-4">
+              <div className="rounded-lg bg-white p-2.5">
+                <p className="text-slate-400">Base fare</p>
+                <p className="mt-0.5 font-bold text-slate-900">₹{liveFare.baseFare.toFixed(2)}</p>
+              </div>
+              <div className="rounded-lg bg-white p-2.5">
+                <p className="text-slate-400">Distance ({liveFare.estimatedDistanceKm} km)</p>
+                <p className="mt-0.5 font-bold text-slate-900">₹{liveFare.distanceFare.toFixed(2)}</p>
+              </div>
+              <div className="rounded-lg bg-white p-2.5">
+                <p className="text-slate-400">ETA ({liveFare.estimatedDurationMinutes + totalDwell} min)</p>
+                <p className="mt-0.5 font-bold text-slate-900">₹{liveFare.timeFare.toFixed(2)}</p>
+              </div>
+              <div className="rounded-lg bg-sky-600 p-2.5 text-white">
+                <p className="text-sky-100">Estimated total</p>
+                <p className="mt-0.5 text-sm font-black">₹{liveFare.totalFare.toFixed(2)}</p>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      )}
     </form>
     <div className="flex items-center justify-between"><h3 className="font-black text-slate-900">Saved routes ({routes.length})</h3><select className={`${inputClass} max-w-40`} value={filter} onChange={(event) => setFilter(event.target.value as typeof filter)}><option value="ALL">All routes</option><option value="FAVORITES">Favorites</option></select></div>
     {visibleRoutes.length === 0 ? <Empty title="No routes saved" detail="Create a route above and it will appear here." /> : <div className="grid gap-3">{visibleRoutes.map((route) => <article key={route.id} className="rounded-2xl border border-slate-200 bg-white p-4"><div className="flex items-start justify-between gap-3"><div><div className="flex items-center gap-2"><Route className="h-4 w-4 text-sky-600" /><h4 className="font-extrabold text-slate-900">{route.name}</h4></div><p className="mt-1 text-xs text-slate-500">{route.stops.length} stops · {getVehicleLabel(route.vehicle)} · {route.estimatedDistanceKm || '—'} km</p></div><div className="flex gap-1"><button onClick={() => toggleFavorite(route)} title="Favorite route" className={`rounded-lg p-2 ${route.isFavorite ? 'text-amber-500' : 'text-slate-300 hover:text-amber-500'}`}><Bookmark className="h-4 w-4" fill={route.isFavorite ? 'currentColor' : 'none'} /></button><button onClick={() => deleteRoute(route)} title="Delete route" className="rounded-lg p-2 text-slate-300 hover:text-rose-500"><Trash2 className="h-4 w-4" /></button></div></div><div className="mt-3 flex flex-wrap gap-2">{route.stops.map((stop, index) => <span key={stop.id} className="rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs text-slate-600">{index + 1}. {stop.address || 'Address missing'}</span>)}</div><button onClick={() => setExpandedRoute(expandedRoute === route.id ? null : route.id)} className="mt-3 text-xs font-bold text-sky-700">{expandedRoute === route.id ? 'Hide estimate tools' : 'Estimate route time'}</button>{expandedRoute === route.id && <div className="mt-3 space-y-2 rounded-xl bg-sky-50 p-3"><p className="text-xs leading-5 text-sky-900">Enter an approximate distance for each leg. This calculator is a planning aid and does not call a map-routing service.</p>{route.stops.slice(0, -1).map((stop, index) => <label key={stop.id} className="grid grid-cols-[1fr_110px] items-center gap-2 text-xs"><span className="truncate">{stop.address || `Stop ${index + 1}`} → {route.stops[index + 1]?.address || `Stop ${index + 2}`}</span><input className={inputClass} type="number" min="0" step="0.1" placeholder="km" value={distanceInputs[`${route.id}-${index}`] || ''} onChange={(event) => setDistanceInputs((current) => ({ ...current, [`${route.id}-${index}`]: event.target.value }))} /></label>)}<button onClick={() => estimateRoute(route)} className="rounded-lg bg-sky-600 px-3 py-2 text-xs font-bold text-white">Calculate estimate</button><p className="text-xs text-sky-800">Estimated fare example: ₹{estimateFare(route.estimatedDistanceKm, route.vehicle)}</p></div>}</article>)}</div>}
