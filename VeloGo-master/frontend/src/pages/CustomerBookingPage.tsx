@@ -84,6 +84,7 @@ export const CustomerBookingPage: React.FC = () => {
   const [wheelchairAccessible, setWheelchairAccessible] = useState(false);
   const [quietRide, setQuietRide] = useState(false);
   const [extraLuggage, setExtraLuggage] = useState(false);
+  const [payWithVeloWallet, setPayWithVeloWallet] = useState(false);
 
   // Coupon
   const [couponCode, setCouponCode] = useState('');
@@ -1056,9 +1057,20 @@ export const CustomerBookingPage: React.FC = () => {
 
               {/* Payment Method toggle */}
               <div>
-                <label className="text-xs font-bold text-slate-500 uppercase block mb-2">
-                  Payment Method
-                </label>
+                <div className="flex items-center justify-between mb-2">
+                  <label className="text-xs font-bold text-slate-500 uppercase">
+                    Payment Method
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={payWithVeloWallet}
+                      onChange={(e) => setPayWithVeloWallet(e.target.checked)}
+                      className="h-3.5 w-3.5 accent-indigo-600"
+                    />
+                    Pay with VeloWallet
+                  </label>
+                </div>
                 <div className="grid grid-cols-2 gap-3">
                   <button
                     type="button"
