@@ -44,6 +44,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/api/v1/auth/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/rides/shared/**").permitAll()
                         .requestMatchers("/api/v1/rides/estimate").permitAll()
                         .requestMatchers("/api/v1/subscriptions/plans").permitAll()
                         .requestMatchers("/api/v1/geo/**").permitAll()
@@ -56,7 +57,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/admin/**").hasAuthority("ROLE_ADMIN")
                         .requestMatchers("/api/v1/support/admin/**").hasAuthority("ROLE_ADMIN")
                         .requestMatchers("/api/v1/captains/**").hasAnyAuthority("ROLE_CAPTAIN", "ROLE_ADMIN")
-                        .requestMatchers("/", "/index.html", "/assets/**", "/favicon.svg", "/icons.svg", "/book", "/login", "/register", "/captain/**", "/safety", "/customer/**", "/admin/**", "/subscriptions/**", "/corporate/**", "/error").permitAll()
+                        .requestMatchers("/", "/index.html", "/assets/**", "/favicon.svg", "/icons.svg", "/book", "/login", "/register", "/captain/**", "/safety", "/customer/**", "/admin/**", "/subscriptions/**", "/corporate/**", "/track/**", "/error").permitAll()
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
