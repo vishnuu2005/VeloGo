@@ -58,6 +58,12 @@ public class UserSubscription {
     @Builder.Default
     private Integer totalRidesTaken = 0;
 
+    @Column(name = "paused_at")
+    private LocalDateTime pausedAt;
+
+    @Column(name = "next_renewal_date")
+    private LocalDateTime nextRenewalDate;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
