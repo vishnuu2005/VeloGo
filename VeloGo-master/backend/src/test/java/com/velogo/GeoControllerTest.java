@@ -15,6 +15,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import java.math.BigDecimal;
 import java.util.List;
 
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -47,6 +48,48 @@ class GeoControllerTest {
     void searchRejectsBlankQuery() throws Exception {
         mockMvc.perform(get("/api/v1/geo/search").param("q", "   "))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void reverseGeocodeRejectsNaNAndInfinityCoordinates() throws Exception {
+        mockMvc.perform(get("/api/v1/geo/reverse").param("lat", "NaN").param("lng", "77.59"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/geo/reverse").param("lat", "12.97").param("lng", "Infinity"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/geo/reverse").param("lat", "-Infinity").param("lng", "77.59"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(geocodingService);
+    }
+
+    @Test
+    void searchRejectsNaNCoordinatesUnpairedParamsAndOversizedQuery() throws Exception {
+        mockMvc.perform(get("/api/v1/geo/search").param("q", "MG Road").param("lat", "NaN").param("lng", "77.59"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/geo/search").param("q", "MG Road").param("lat", "12.97"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/geo/search").param("q", "a".repeat(201)))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(geocodingService);
+    }
+
+    @Test
+    void routeRejectsOutOfRangeOrInfiniteCoordinates() throws Exception {
+        mockMvc.perform(get("/api/v1/geo/route")
+                        .param("fromLat", "1e500")
+                        .param("fromLng", "77.59")
+                        .param("toLat", "12.93")
+                        .param("toLng", "77.62"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/geo/route")
+                        .param("fromLat", "12.97")
+                        .param("fromLng", "77.59")
+                        .param("toLat", "12.93")
+                        .param("toLng", "181.0"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(routingService);
     }
 
     @Test

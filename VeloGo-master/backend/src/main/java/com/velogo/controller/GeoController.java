@@ -71,7 +71,9 @@ public class GeoController {
     }
 
     private void validateCoordinates(Double lat, Double lng) {
-        if (lat == null || lng == null || lat < -90.0 || lat > 90.0 || lng < -180.0 || lng > 180.0) {
+        if (lat == null || lng == null
+                || !Double.isFinite(lat) || !Double.isFinite(lng)
+                || lat < -90.0 || lat > 90.0 || lng < -180.0 || lng > 180.0) {
             throw new BadRequestException("Coordinates must be within [-90, 90] latitude and [-180, 180] longitude.");
         }
     }
