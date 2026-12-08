@@ -2,6 +2,7 @@ package com.velogo;
 
 import com.velogo.config.SurgePricingConfig;
 import com.velogo.dto.DynamicFareDtos;
+import com.velogo.exception.BadRequestException;
 import com.velogo.service.DynamicFareService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -59,6 +60,30 @@ class DynamicFareServiceTest {
 
         assertEquals(new BigDecimal("1.50"), res.surgeMultiplier());
         assertEquals(new BigDecimal("176.25"), res.totalFare());
+    }
+
+    @Test
+    void rejectsExcessiveWaypointsAndNegativeLegDistance() {
+        LocalDateTime now = LocalDateTime.of(2026, 12, 10, 14, 0);
+        List<DynamicFareDtos.WaypointInput> sixStops = List.of(
+                new DynamicFareDtos.WaypointInput("A", BigDecimal.ONE),
+                new DynamicFareDtos.WaypointInput("B", BigDecimal.ONE),
+                new DynamicFareDtos.WaypointInput("C", BigDecimal.ONE),
+                new DynamicFareDtos.WaypointInput("D", BigDecimal.ONE),
+                new DynamicFareDtos.WaypointInput("E", BigDecimal.ONE),
+                new DynamicFareDtos.WaypointInput("F", BigDecimal.ONE)
+        );
+        assertThrows(BadRequestException.class, () -> service.estimate(
+                new DynamicFareDtos.FareEstimateRequest("Origin", "Dest", sixStops, now)
+        ));
+
+        assertThrows(BadRequestException.class, () -> service.estimate(
+                new DynamicFareDtos.FareEstimateRequest(
+                        "Origin", "Dest",
+                        List.of(new DynamicFareDtos.WaypointInput("Stop", new BigDecimal("-2.0"))),
+                        now
+                )
+        ));
     }
 }
 
