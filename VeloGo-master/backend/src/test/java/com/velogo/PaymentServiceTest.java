@@ -72,6 +72,7 @@ class PaymentServiceTest {
                 .ride(ride)
                 .customer(customer)
                 .method(PaymentMethod.RAZORPAY)
+                .amount(new BigDecimal("100.00"))
                 .status(PaymentStatus.PENDING)
                 .razorpayOrderId("order_1")
                 .build();
@@ -81,7 +82,6 @@ class PaymentServiceTest {
         PaymentDtos.VerifyPaymentRequest req =
                 new PaymentDtos.VerifyPaymentRequest("pay-1", "order_1", "pay_123", "invalid_sig", true);
 
-        assertThrows(BadRequestException.class, () -> paymentService.verifyPayment(customer, req));
         assertThrows(BadRequestException.class, () -> paymentService.verifyPayment(customer, req));
         assertEquals(PaymentStatus.FAILED, pending.getStatus());
     }
