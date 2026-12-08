@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { PaymentReceipt } from '../types';
 import { api } from '../services/api';
-import { Bike, Download, Printer, X } from 'lucide-react';
+import { Bike, Printer, X } from 'lucide-react';
 
 interface ReceiptModalProps {
   rideId: string;
@@ -11,6 +11,16 @@ interface ReceiptModalProps {
 export const ReceiptModal: React.FC<ReceiptModalProps> = ({ rideId, onClose }) => {
   const [receipt, setReceipt] = useState<PaymentReceipt | null>(null);
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleEscape);
+    return () => window.removeEventListener('keydown', handleEscape);
+  }, [onClose]);
 
   useEffect(() => {
     api.payments
@@ -25,10 +35,21 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ rideId, onClose }) =
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-white rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-2xl relative p-6 animate-fadeIn">
+    <div
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="receipt-modal-title"
+    >
+      <div
+        className="bg-white rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-2xl relative p-6 animate-fadeIn"
+        onClick={(e) => e.stopPropagation()}
+      >
         <button
+          type="button"
           onClick={onClose}
+          aria-label="Close receipt"
           className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 print:hidden"
         >
           <X className="w-5 h-5" />
@@ -49,7 +70,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ rideId, onClose }) =
                     Velo<span className="text-brand-500">Go</span>
                   </span>
                 </div>
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-500 bg-slate-100 px-2.5 py-1 rounded">
+                <span id="receipt-modal-title" className="text-xs font-bold uppercase tracking-wider text-slate-500 bg-slate-100 px-2.5 py-1 rounded">
                   TAX INVOICE
                 </span>
               </div>
