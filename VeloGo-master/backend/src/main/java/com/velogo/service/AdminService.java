@@ -21,8 +21,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -46,13 +50,21 @@ public class AdminService {
                 ? captainRepository.findByVerificationStatus(status, pageable)
                 : captainRepository.findAll(pageable);
 
+        List<String> captainIds = profiles.getContent().stream().map(CaptainProfile::getId).toList();
+        Map<String, Vehicle> vehiclesByCaptainId = captainIds.isEmpty()
+                ? Collections.emptyMap()
+                : vehicleRepository.findByCaptainIdIn(captainIds).stream()
+                        .filter(v -> v.getCaptain() != null)
+                        .collect(Collectors.toMap(v -> v.getCaptain().getId(), Function.identity(), (a, b) -> a));
+
         return profiles.map(cp -> {
             AdminDtos.CaptainUserSummary userSummary = (cp.getUser() != null)
                     ? new AdminDtos.CaptainUserSummary(cp.getUser().getId(), cp.getUser().getFullName(), cp.getUser().getEmail(), cp.getUser().getPhone())
                     : null;
-            AdminDtos.CaptainVehicleSummary vehicleSummary = vehicleRepository.findByCaptainId(cp.getId())
-                    .map(v -> new AdminDtos.CaptainVehicleSummary(v.getId(), v.getCategory(), v.getModel(), v.getRegistrationNumber(), v.getColor()))
-                    .orElse(null);
+            Vehicle vehicle = vehiclesByCaptainId.get(cp.getId());
+            AdminDtos.CaptainVehicleSummary vehicleSummary = (vehicle != null)
+                    ? new AdminDtos.CaptainVehicleSummary(vehicle.getId(), vehicle.getCategory(), vehicle.getModel(), vehicle.getRegistrationNumber(), vehicle.getColor())
+                    : null;
             return new AdminDtos.CaptainAdminDto(
                     cp.getId(),
                     userSummary,
