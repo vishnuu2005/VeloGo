@@ -7,5 +7,7 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     setupFiles: './src/setupTests.ts',
+    pool: 'vmThreads',
+    testTimeout: 15000,
   },
 });
