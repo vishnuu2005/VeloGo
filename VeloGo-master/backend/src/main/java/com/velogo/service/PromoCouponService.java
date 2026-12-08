@@ -21,6 +21,12 @@ public class PromoCouponService {
     private final PromoCouponRepository promoCouponRepository;
 
     public PromoCouponDtos.ValidateResponse validate(PromoCouponDtos.ValidateRequest request) {
+        if (request == null || request.code() == null || request.code().isBlank()) {
+            throw new BadRequestException("Promo code is required.");
+        }
+        if (request.fareAmount() == null || request.fareAmount().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BadRequestException("Fare amount must be greater than zero.");
+        }
         String code = request.code().trim().toUpperCase();
         PromoCoupon coupon = promoCouponRepository.findByCodeIgnoreCase(code)
                 .orElseThrow(() -> new BadRequestException("Promo code '" + code + "' is invalid."));
@@ -55,6 +61,27 @@ public class PromoCouponService {
 
     @Transactional
     public PromoCouponDtos.PromoCouponResponse create(PromoCouponDtos.CreateRequest request) {
+        if (request == null || request.code() == null || request.code().isBlank()) {
+            throw new BadRequestException("Promo code is required.");
+        }
+        if (request.discountPercent() == null
+                || request.discountPercent().compareTo(BigDecimal.ZERO) <= 0
+                || request.discountPercent().compareTo(BigDecimal.valueOf(100)) > 0) {
+            throw new BadRequestException("Discount percent must be between 0 (exclusive) and 100.");
+        }
+        if (request.maxDiscount() == null || request.maxDiscount().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BadRequestException("Max discount must be greater than zero.");
+        }
+        if (request.minFare() == null || request.minFare().compareTo(BigDecimal.ZERO) < 0) {
+            throw new BadRequestException("Minimum fare cannot be negative.");
+        }
+        if (request.expiresAt() == null || !request.expiresAt().isAfter(LocalDateTime.now())) {
+            throw new BadRequestException("Coupon expiry timestamp must be in the future.");
+        }
+        if (request.usageLimit() == null || request.usageLimit() < 1) {
+            throw new BadRequestException("Usage limit must be at least 1.");
+        }
+
         String normalizedCode = request.code().trim().toUpperCase();
         if (promoCouponRepository.findByCodeIgnoreCase(normalizedCode).isPresent()) {
             throw new BadRequestException("Promo code '" + normalizedCode + "' already exists.");
