@@ -3,6 +3,7 @@ package com.velogo;
 import com.velogo.domain.Coupon;
 import com.velogo.domain.FareConfiguration;
 import com.velogo.domain.enums.VehicleCategory;
+import com.velogo.exception.BadRequestException;
 import com.velogo.repository.CouponRepository;
 import com.velogo.repository.FareConfigurationRepository;
 import com.velogo.service.FareCalculationService;
@@ -125,5 +126,39 @@ class FareCalculationServiceTest {
         assertEquals(new BigDecimal("40.00"), breakdown.discountAmount());
         assertEquals("VELO50", breakdown.couponCode());
         assertEquals(new BigDecimal("60.38"), breakdown.totalFare());
+    }
+
+    @Test
+    void testRejectsNegativeDistanceOrDuration() {
+        assertThrows(BadRequestException.class, () ->
+                fareCalculationService.calculateFare(VehicleCategory.BIKE, new BigDecimal("-1.0"), 10, null));
+        assertThrows(BadRequestException.class, () ->
+                fareCalculationService.calculateFare(VehicleCategory.BIKE, new BigDecimal("2.0"), -5, null));
+    }
+
+    @Test
+    void testCouponDiscountIsNotWipedOutByMinimumFareFloor() {
+        when(fareConfigRepository.findByCategory(VehicleCategory.BIKE)).thenReturn(Optional.of(bikeConfig));
+
+        Coupon coupon = Coupon.builder()
+                .code("FLAT30")
+                .discountPercent(new BigDecimal("50.00"))
+                .maxDiscount(new BigDecimal("30.00"))
+                .minRideAmount(new BigDecimal("35.00"))
+                .active(true)
+                .expiryDate(LocalDateTime.now().plusDays(5))
+                .build();
+        when(couponRepository.findByCodeIgnoreCaseAndActiveTrue("FLAT30")).thenReturn(Optional.of(coupon));
+
+        // Subtotal = 40.00, 50% discount = 20.00 -> afterDiscount = 20.00, tax = 1.00 -> total = 21.00 (< minFare 35.00)
+        FareCalculationService.FareBreakdown breakdown = fareCalculationService.calculateFare(
+                VehicleCategory.BIKE,
+                new BigDecimal("1.00"),
+                0,
+                "FLAT30"
+        );
+
+        assertEquals("FLAT30", breakdown.couponCode());
+        assertTrue(breakdown.totalFare().compareTo(new BigDecimal("35.00")) < 0);
     }
 }

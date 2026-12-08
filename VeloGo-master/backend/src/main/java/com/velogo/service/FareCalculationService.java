@@ -4,6 +4,7 @@ import com.velogo.domain.Coupon;
 import com.velogo.domain.FareConfiguration;
 import com.velogo.domain.enums.VehicleCategory;
 import com.velogo.dto.RideDtos;
+import com.velogo.exception.BadRequestException;
 import com.velogo.repository.CouponRepository;
 import com.velogo.repository.FareConfigurationRepository;
 import lombok.RequiredArgsConstructor;
@@ -36,12 +37,24 @@ public class FareCalculationService {
     ) {}
 
     public FareBreakdown calculateFare(VehicleCategory category, BigDecimal distanceKm, Integer durationMinutes, String couponCode) {
+        if (category == null) {
+            throw new BadRequestException("Vehicle category is required for fare calculation.");
+        }
+        BigDecimal safeDistance = distanceKm != null ? distanceKm : BigDecimal.ZERO;
+        if (safeDistance.compareTo(BigDecimal.ZERO) < 0) {
+            throw new BadRequestException("Distance cannot be negative.");
+        }
+        int safeDuration = durationMinutes != null ? durationMinutes : 0;
+        if (safeDuration < 0) {
+            throw new BadRequestException("Duration cannot be negative.");
+        }
+
         FareConfiguration config = fareConfigRepository.findByCategory(category)
                 .orElseGet(() -> getDefaultConfig(category));
 
         BigDecimal baseFare = config.getBaseFare();
-        BigDecimal distanceCharge = distanceKm.multiply(config.getPerKmRate()).setScale(2, RoundingMode.HALF_UP);
-        BigDecimal timeCharge = BigDecimal.valueOf(durationMinutes).multiply(config.getPerMinRate()).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal distanceCharge = safeDistance.multiply(config.getPerKmRate()).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal timeCharge = BigDecimal.valueOf(safeDuration).multiply(config.getPerMinRate()).setScale(2, RoundingMode.HALF_UP);
         BigDecimal bookingFee = config.getBookingFee();
 
         BigDecimal rawSubtotal = baseFare.add(distanceCharge).add(timeCharge).add(bookingFee);
@@ -68,7 +81,10 @@ public class FareCalculationService {
         BigDecimal taxAmount = afterDiscount.multiply(config.getTaxRatePercent())
                 .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
 
-        BigDecimal totalFare = afterDiscount.add(taxAmount).max(config.getMinFare()).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal rawTotal = afterDiscount.add(taxAmount).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal totalFare = (appliedCoupon == null)
+                ? rawTotal.max(config.getMinFare()).setScale(2, RoundingMode.HALF_UP)
+                : rawTotal;
 
         return new FareBreakdown(
                 baseFare,
