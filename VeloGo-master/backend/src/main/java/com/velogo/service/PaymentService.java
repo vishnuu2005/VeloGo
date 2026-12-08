@@ -75,6 +75,10 @@ public class PaymentService {
                         .idempotencyKey(req.idempotencyKey() != null ? req.idempotencyKey() : "idem-" + ride.getId())
                         .build());
 
+        if (payment.getStatus() == PaymentStatus.SUCCESS) {
+            throw new BadRequestException("Payment has already been completed for this ride.");
+        }
+
         payment.setMethod(req.paymentMethod());
         payment.setAmount(amount);
 
@@ -114,8 +118,8 @@ public class PaymentService {
             payment.setStatus(PaymentStatus.SUCCESS);
             payment.setCompletedAt(LocalDateTime.now());
             payment.setRazorpayPaymentId("cash_pay_" + System.currentTimeMillis());
-        } else if (req.simulatedSuccess() || simulateMode) {
-            // Dev Payment Simulator verification
+        } else if (simulateMode && req.simulatedSuccess()) {
+            // Dev Payment Simulator verification (only permitted when simulateMode is explicitly enabled)
             payment.setStatus(PaymentStatus.SUCCESS);
             payment.setCompletedAt(LocalDateTime.now());
             payment.setRazorpayPaymentId(req.razorpayPaymentId() != null ? req.razorpayPaymentId() : "pay_sim_" + System.currentTimeMillis());
