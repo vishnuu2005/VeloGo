@@ -121,5 +121,16 @@ class ScheduledRideServiceTest {
 
         assertThrows(ResourceNotFoundException.class, () -> service.delete("missing"));
     }
+
+    @Test
+    void createRejectsSamePickupAndDropOrInsufficientLeadTime() {
+        assertThrows(BadRequestException.class, () -> service.create(
+                new ScheduledRideDtos.CreateRequest("u-cust-001", "MG Road", "mg road", LocalDateTime.now().plusHours(2))
+        ));
+        assertThrows(BadRequestException.class, () -> service.create(
+                new ScheduledRideDtos.CreateRequest("u-cust-001", "MG Road", "Koramangala", LocalDateTime.now().plusMinutes(5))
+        ));
+        verify(repository, never()).save(any());
+    }
 }
 

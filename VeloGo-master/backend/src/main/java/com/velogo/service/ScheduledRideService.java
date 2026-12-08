@@ -20,11 +20,13 @@ import java.util.UUID;
 public class ScheduledRideService {
 
     private static final long SLOT_CONFLICT_WINDOW_MINUTES = 30;
+    private static final long MIN_ADVANCE_MINUTES = 15;
 
     private final ScheduledRideRepository scheduledRideRepository;
 
     @Transactional
     public ScheduledRideDtos.ScheduledRideResponse create(ScheduledRideDtos.CreateRequest request) {
+        validateDistinctLocations(request.pickupLocation(), request.dropLocation());
         validateFutureTime(request.scheduledTime());
         validateNoConflictingSlot(request.userId(), request.scheduledTime(), null);
 
@@ -65,6 +67,7 @@ public class ScheduledRideService {
         if (request.dropLocation() != null && !request.dropLocation().isBlank()) {
             ride.setDropLocation(request.dropLocation().trim());
         }
+        validateDistinctLocations(ride.getPickupLocation(), ride.getDropLocation());
         if (request.scheduledTime() != null) {
             validateFutureTime(request.scheduledTime());
             validateNoConflictingSlot(ride.getUserId(), request.scheduledTime(), ride.getId());
@@ -99,9 +102,16 @@ public class ScheduledRideService {
                 .orElseThrow(() -> new ResourceNotFoundException("Scheduled ride not found with id: " + id));
     }
 
+    private void validateDistinctLocations(String pickupLocation, String dropLocation) {
+        if (pickupLocation != null && dropLocation != null
+                && pickupLocation.trim().equalsIgnoreCase(dropLocation.trim())) {
+            throw new BadRequestException("Pickup and drop locations must be different.");
+        }
+    }
+
     private void validateFutureTime(LocalDateTime scheduledTime) {
-        if (scheduledTime == null || !scheduledTime.isAfter(LocalDateTime.now())) {
-            throw new BadRequestException("Scheduled time must be in the future.");
+        if (scheduledTime == null || !scheduledTime.isAfter(LocalDateTime.now().plusMinutes(MIN_ADVANCE_MINUTES))) {
+            throw new BadRequestException("Scheduled time must be at least " + MIN_ADVANCE_MINUTES + " minutes in the future.");
         }
     }
 
