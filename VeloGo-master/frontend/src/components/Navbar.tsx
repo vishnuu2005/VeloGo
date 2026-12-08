@@ -1,13 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import {
   Bike,
   Shield,
   Clock,
-  User,
   LogOut,
-  Bell,
   Menu,
   X,
   Compass,
@@ -23,7 +21,19 @@ export const Navbar: React.FC = () => {
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMobileMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileMenuOpen]);
+
   const handleLogout = () => {
+    setMobileMenuOpen(false);
     logout();
     navigate('/login');
   };
@@ -144,8 +154,10 @@ export const Navbar: React.FC = () => {
                   className="w-9 h-9 rounded-full ring-2 ring-brand-400 object-cover"
                 />
                 <button
+                  type="button"
                   onClick={handleLogout}
                   title="Logout"
+                  aria-label="Logout"
                   className="p-2 text-slate-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
                 >
                   <LogOut className="w-4 h-4" />
@@ -178,7 +190,11 @@ export const Navbar: React.FC = () => {
           {/* Mobile hamburger */}
           <div className="md:hidden flex items-center">
             <button
+              type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+              aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              aria-expanded={mobileMenuOpen}
+              aria-controls="mobile-nav-menu"
               className="p-2 rounded-lg text-slate-700 hover:bg-slate-100"
             >
               {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
@@ -189,7 +205,7 @@ export const Navbar: React.FC = () => {
 
       {/* Mobile Menu */}
       {mobileMenuOpen && (
-        <div className="md:hidden border-t border-slate-200 bg-white px-4 pt-2 pb-6 space-y-3">
+        <div id="mobile-nav-menu" className="md:hidden border-t border-slate-200 bg-white px-4 pt-2 pb-6 space-y-3">
           <Link
             to="/book"
             onClick={() => setMobileMenuOpen(false)}
@@ -256,6 +272,7 @@ export const Navbar: React.FC = () => {
                   <p className="text-xs text-slate-500">{user.email}</p>
                 </div>
                 <button
+                  type="button"
                   onClick={handleLogout}
                   className="px-3 py-1.5 text-xs font-bold text-red-600 bg-red-50 rounded-lg"
                 >
