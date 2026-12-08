@@ -93,7 +93,11 @@ export const FavoritePlacesModule: React.FC<Props> = ({ userId, onNotice }) => {
     const next = records.map((item) => item.id === record.id ? { ...item, usageCount: item.usageCount + 1, updatedAt: new Date().toISOString(), version: item.version + 1 } : item);
     writeExtendedCollection(userId, 'favorite-places', next);
     refresh();
-    navigator.clipboard?.writeText(record.address).then(() => onNotice('Address copied to clipboard.')).catch(() => onNotice(record.address, 'info'));
+    if (typeof navigator !== 'undefined' && typeof navigator.clipboard?.writeText === 'function') {
+      navigator.clipboard.writeText(record.address).then(() => onNotice('Address copied to clipboard.')).catch(() => onNotice(record.address, 'info'));
+    } else {
+      onNotice(record.address, 'info');
+    }
   };
 
   const remove = (record: FavoritePlace) => {
