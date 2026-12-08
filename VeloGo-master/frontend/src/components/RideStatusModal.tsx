@@ -83,6 +83,7 @@ export const RideStatusModal: React.FC<RideStatusModalProps> = ({
   };
 
   const handlePayNow = async (method: PaymentMethod = 'RAZORPAY') => {
+    if (Number(ride.finalFare ?? ride.estimatedFare ?? 0) <= 0) return;
     setIsProcessingPayment(true);
     setErrorMsg(null);
     try {
@@ -328,7 +329,7 @@ export const RideStatusModal: React.FC<RideStatusModalProps> = ({
           <div>
             <p className="text-[11px] font-semibold text-slate-400">Total Ride Fare</p>
             <p className="text-2xl font-black text-slate-900">
-              ₹{Number(ride.finalFare || ride.estimatedFare || 0).toFixed(2)}
+              ₹{Number(ride.finalFare ?? ride.estimatedFare ?? 0).toFixed(2)}
             </p>
           </div>
 
@@ -337,7 +338,7 @@ export const RideStatusModal: React.FC<RideStatusModalProps> = ({
             <p className="text-[11px] font-semibold text-slate-400">Payment Status</p>
             <span
               className={`inline-block text-xs font-bold px-2.5 py-0.5 rounded-full ${
-                ride.paymentStatus === 'SUCCESS' || ride.paymentMethod === 'CORPORATE' || ride.paymentMethod === 'SUBSCRIPTION_PASS'
+                ride.paymentStatus === 'SUCCESS' || ride.paymentMethod === 'CORPORATE' || ride.paymentMethod === 'SUBSCRIPTION_PASS' || ride.paymentMethod === 'PROMO_FREE'
                   ? 'bg-emerald-100 text-emerald-800'
                   : 'bg-amber-100 text-amber-800'
               }`}
@@ -346,6 +347,8 @@ export const RideStatusModal: React.FC<RideStatusModalProps> = ({
                 ? 'Corporate Billed'
                 : ride.paymentMethod === 'SUBSCRIPTION_PASS'
                 ? 'Pass Covered'
+                : ride.paymentMethod === 'PROMO_FREE'
+                ? 'Promo Covered'
                 : `${ride.paymentStatus} (${ride.paymentMethod})`}
             </span>
           </div>
@@ -354,7 +357,7 @@ export const RideStatusModal: React.FC<RideStatusModalProps> = ({
         {/* Action Buttons based on status */}
         {ride.status === 'COMPLETED' ? (
           <div className="space-y-3 pt-2">
-            {ride.paymentStatus !== 'SUCCESS' && ride.paymentMethod !== 'CORPORATE' && ride.paymentMethod !== 'SUBSCRIPTION_PASS' ? (
+            {ride.paymentStatus !== 'SUCCESS' && ride.paymentMethod !== 'CORPORATE' && ride.paymentMethod !== 'SUBSCRIPTION_PASS' && ride.paymentMethod !== 'PROMO_FREE' && Number(ride.finalFare ?? ride.estimatedFare ?? 0) > 0 ? (
               <div className="grid grid-cols-2 gap-3">
                 <button
                   disabled={isProcessingPayment}

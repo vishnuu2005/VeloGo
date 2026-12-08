@@ -173,6 +173,9 @@ public class SubscriptionService {
     ) {}
 
     public Optional<SubscriptionDiscountResult> evaluateSubscriptionDiscount(String userId, BigDecimal baseFare) {
+        if (userId == null || baseFare == null || baseFare.compareTo(BigDecimal.ZERO) <= 0) {
+            return Optional.empty();
+        }
         List<UserSubscription> activeSubs = userSubscriptionRepository.findActiveSubscriptionsByUserId(userId);
         if (activeSubs.isEmpty()) {
             return Optional.empty();

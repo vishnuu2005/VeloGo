@@ -116,6 +116,16 @@ public class SubscriptionServiceTest {
     }
 
     @Test
+    @DisplayName("Should return empty when base fare is already zero (e.g. FREERIDE promo)")
+    void testEvaluateDiscount_ZeroBaseFareReturnsEmpty() {
+        Optional<SubscriptionService.SubscriptionDiscountResult> result =
+                subscriptionService.evaluateSubscriptionDiscount("u-sub-1", BigDecimal.ZERO);
+
+        assertTrue(result.isEmpty());
+        verify(userSubscriptionRepository, never()).findActiveSubscriptionsByUserId(anyString());
+    }
+
+    @Test
     @DisplayName("Should subscribe user to active plan and notify")
     void testSubscribeToPlan() {
         when(planRepository.findById("plan-commuter")).thenReturn(Optional.of(commuterPlan));

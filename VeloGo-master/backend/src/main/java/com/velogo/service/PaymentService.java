@@ -59,8 +59,16 @@ public class PaymentService {
         }
 
         BigDecimal amount = ride.getFinalFare() != null ? ride.getFinalFare() : ride.getEstimatedFare();
-        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new BadRequestException("Payment order amount must be strictly greater than zero.");
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) < 0) {
+            throw new BadRequestException("Payment order amount must not be null or negative.");
+        }
+        if (amount.compareTo(BigDecimal.ZERO) == 0) {
+            throw new BadRequestException("Zero-fare rides are settled internally and do not require a payment gateway order.");
+        }
+        if (req.paymentMethod() == PaymentMethod.PROMO_FREE
+                || req.paymentMethod() == PaymentMethod.SUBSCRIPTION_PASS
+                || req.paymentMethod() == PaymentMethod.CORPORATE) {
+            throw new BadRequestException("Internal settlement method cannot be used to create an external payment order.");
         }
 
         Payment payment = paymentRepository.findByRideId(ride.getId())
@@ -111,6 +119,15 @@ public class PaymentService {
         // Idempotency: if already SUCCESS, return receipt immediately
         if (payment.getStatus() == PaymentStatus.SUCCESS) {
             return generateReceipt(payment);
+        }
+
+        if (payment.getMethod() == PaymentMethod.PROMO_FREE
+                || payment.getMethod() == PaymentMethod.SUBSCRIPTION_PASS
+                || payment.getMethod() == PaymentMethod.CORPORATE) {
+            throw new BadRequestException("Internally settled payments cannot go through external payment verification.");
+        }
+        if (payment.getAmount() == null || payment.getAmount().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BadRequestException("Cannot verify an external payment for a zero or negative amount.");
         }
 
         if (payment.getMethod() == PaymentMethod.CASH) {

@@ -219,7 +219,7 @@ public class RideService {
         BigDecimal subscriptionDiscount = BigDecimal.ZERO;
         boolean isFreeRide = false;
 
-        if (!isCorporate && subscriptionService != null) {
+        if (!isCorporate && subscriptionService != null && fare.totalFare().compareTo(BigDecimal.ZERO) > 0) {
             Optional<SubscriptionService.SubscriptionDiscountResult> subDiscount = subscriptionService.evaluateSubscriptionDiscount(customer.getId(), fare.totalFare());
             if (subDiscount.isPresent()) {
                 SubscriptionService.SubscriptionDiscountResult res = subDiscount.get();
@@ -304,7 +304,7 @@ public class RideService {
                 .id(UUID.randomUUID().toString())
                 .ride(savedRide)
                 .customer(customer)
-                .amount(fare.totalFare())
+                .amount(calculatedFinalFare)
                 .currency("INR")
                 .method(req.paymentMethod())
                 .status(PaymentStatus.PENDING)
@@ -450,14 +450,15 @@ public class RideService {
 
         ride.setStatus(RideStatus.COMPLETED);
         ride.setCompletedAt(LocalDateTime.now());
-        ride.setFinalFare(ride.getEstimatedFare());
+        BigDecimal resolvedFinalFare = ride.getFinalFare() != null ? ride.getFinalFare() : ride.getEstimatedFare();
+        ride.setFinalFare(resolvedFinalFare);
         Ride updated = rideRepository.save(ride);
 
         // Release captain and update captain stats
         CaptainProfile captain = ride.getCaptain();
         captain.setAvailable(true);
         captain.setTotalRides(captain.getTotalRides() + 1);
-        captain.setTotalEarnings(captain.getTotalEarnings().add(ride.getFinalFare()));
+        captain.setTotalEarnings(captain.getTotalEarnings().add(resolvedFinalFare != null ? resolvedFinalFare : BigDecimal.ZERO));
         captainRepository.save(captain);
 
         // Update customer profile stats
@@ -490,13 +491,32 @@ public class RideService {
             }
         }
 
+        boolean isZeroFarePromoRide = updated.getBillingProfile() != com.velogo.domain.enums.BillingProfile.CORPORATE
+                && !updated.isSubscriptionFreeRide()
+                && updated.getFinalFare() != null
+                && updated.getFinalFare().compareTo(BigDecimal.ZERO) == 0;
+        if (isZeroFarePromoRide) {
+            paymentRepository.findByRideId(updated.getId()).ifPresent(p -> {
+                p.setAmount(BigDecimal.ZERO);
+                p.setStatus(PaymentStatus.SUCCESS);
+                p.setMethod(PaymentMethod.PROMO_FREE);
+                p.setRazorpayOrderId(null);
+                p.setRazorpayPaymentId("promo_free_" + updated.getId());
+                p.setRazorpaySignature(null);
+                p.setCompletedAt(LocalDateTime.now());
+                paymentRepository.save(p);
+            });
+        }
+
         recordStatusHistory(updated, RideStatus.IN_PROGRESS, RideStatus.COMPLETED,
                 "Trip completed successfully. Final fare: ₹" + ride.getFinalFare());
 
         notificationService.sendNotification(
                 ride.getCustomer().getId(),
                 "Trip Completed!",
-                "You have arrived at your destination. Total fare: ₹" + ride.getFinalFare() + ". Please complete payment.",
+                isZeroFarePromoRide
+                        ? "You have arrived at your destination. Your ₹0.00 promotional ride has been settled."
+                        : "You have arrived at your destination. Total fare: ₹" + ride.getFinalFare() + ". Please complete payment.",
                 NotificationType.RIDE_UPDATE
         );
 
