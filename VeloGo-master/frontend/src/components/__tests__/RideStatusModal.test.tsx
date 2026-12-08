@@ -48,6 +48,7 @@ describe('RideStatusModal', () => {
     discountAmount: 60,
     taxAmount: 0,
     couponCode: 'FREERIDE',
+    otpCode: '1234',
     paymentMethod: 'PROMO_FREE',
     paymentStatus: 'SUCCESS',
     createdAt: '2026-12-08T10:00:00',
