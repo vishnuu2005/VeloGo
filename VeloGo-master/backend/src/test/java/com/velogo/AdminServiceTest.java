@@ -135,4 +135,29 @@ public class AdminServiceTest {
                 "User".equals(log.getTargetEntity())
         ));
     }
+
+    @Test
+    @DisplayName("Should batch-load vehicles for captains page without N+1 queries")
+    void testGetCaptains_BatchLoadsVehicles() {
+        Vehicle vehicle = Vehicle.builder()
+                .id("veh-1")
+                .captain(captain)
+                .category(VehicleCategory.BIKE)
+                .model("Honda Activa")
+                .registrationNumber("KA01AB1234")
+                .color("Black")
+                .build();
+
+        when(captainRepository.findAll(any(org.springframework.data.domain.Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(captain)));
+        when(vehicleRepository.findByCaptainIdIn(List.of("cp-1"))).thenReturn(List.of(vehicle));
+
+        Page<AdminDtos.CaptainAdminDto> result = adminService.getCaptains(null, PageRequest.of(0, 10));
+
+        assertEquals(1, result.getTotalElements());
+        assertNotNull(result.getContent().get(0).vehicle());
+        assertEquals("KA01AB1234", result.getContent().get(0).vehicle().registrationNumber());
+        verify(vehicleRepository, times(1)).findByCaptainIdIn(List.of("cp-1"));
+        verify(vehicleRepository, never()).findByCaptainId(anyString());
+    }
 }

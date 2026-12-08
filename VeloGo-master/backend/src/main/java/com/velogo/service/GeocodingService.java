@@ -6,6 +6,7 @@ import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -20,12 +21,30 @@ public class GeocodingService {
     @Value("${app.geocoding.nominatim-url:https://nominatim.openstreetmap.org}")
     private String nominatimUrl;
 
-    private final RestTemplate restTemplate = new RestTemplate();
+    private final RestTemplate restTemplate = createTimeoutRestTemplate();
 
-    // Cache with TTL to respect Nominatim policy and provide instantaneous response
+    // Bounded caches with TTL to respect Nominatim policy and prevent unbounded heap growth
     private final Map<String, CacheEntry<List<GeoSearchResult>>> searchCache = new ConcurrentHashMap<>();
     private final Map<String, CacheEntry<GeoReverseResult>> reverseCache = new ConcurrentHashMap<>();
     private static final long CACHE_TTL_MS = 3600000L; // 1 hour
+    private static final int MAX_CACHE_ENTRIES = 500;
+
+    private static RestTemplate createTimeoutRestTemplate() {
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(3000);
+        factory.setReadTimeout(5000);
+        return new RestTemplate(factory);
+    }
+
+    private <T> void putBounded(Map<String, CacheEntry<T>> cache, String key, T value) {
+        if (cache.size() >= MAX_CACHE_ENTRIES) {
+            cache.entrySet().removeIf(e -> e.getValue().isExpired());
+            if (cache.size() >= MAX_CACHE_ENTRIES) {
+                cache.clear();
+            }
+        }
+        cache.put(key, new CacheEntry<>(value, System.currentTimeMillis() + CACHE_TTL_MS));
+    }
 
     private record CacheEntry<T>(T data, long expiresAt) {
         boolean isExpired() {
@@ -118,7 +137,7 @@ public class GeocodingService {
                 }
             }
 
-            searchCache.put(cacheKey, new CacheEntry<>(results, System.currentTimeMillis() + CACHE_TTL_MS));
+            putBounded(searchCache, cacheKey, results);
             return results;
         } catch (Exception e) {
             log.warn("Nominatim location search failed for '{}': {}", query, e.getMessage());
@@ -195,7 +214,7 @@ public class GeocodingService {
                         postcode
                 );
 
-                reverseCache.put(cacheKey, new CacheEntry<>(result, System.currentTimeMillis() + CACHE_TTL_MS));
+                putBounded(reverseCache, cacheKey, result);
                 return result;
             }
         } catch (Exception e) {

@@ -73,6 +73,11 @@ public class CaptainService {
             throw new BadRequestException("Cannot go online. Account verification status is: " + captain.getVerificationStatus());
         }
 
+        List<Ride> activeRides = rideRepository.findActiveRidesForCaptain(captain.getId());
+        if (activeRides != null && !activeRides.isEmpty()) {
+            throw new BadRequestException("Cannot change online availability while on an active ride.");
+        }
+
         captain.setOnline(online);
         log.info("Captain {} online status toggled to {}", captain.getId(), online);
         captain.setAvailable(online);

@@ -105,5 +105,27 @@ class PromoCouponServiceTest {
         assertThrows(BadRequestException.class, () ->
                 service.validate(new PromoCouponDtos.ValidateRequest("LIMIT1", new BigDecimal("200.00"))));
     }
+
+    @Test
+    void createRejectsOutOfRangeDiscountAndPastExpiry() {
+        assertThrows(BadRequestException.class, () ->
+                service.create(new PromoCouponDtos.CreateRequest(
+                        "BAD150", new BigDecimal("150.00"), new BigDecimal("50.00"),
+                        new BigDecimal("100.00"), LocalDateTime.now().plusDays(2), 10
+                )));
+        assertThrows(BadRequestException.class, () ->
+                service.create(new PromoCouponDtos.CreateRequest(
+                        "PAST", new BigDecimal("20.00"), new BigDecimal("50.00"),
+                        new BigDecimal("100.00"), LocalDateTime.now().minusDays(1), 10
+                )));
+    }
+
+    @Test
+    void validateRejectsBlankCodeOrNonPositiveFare() {
+        assertThrows(BadRequestException.class, () ->
+                service.validate(new PromoCouponDtos.ValidateRequest("  ", new BigDecimal("100.00"))));
+        assertThrows(BadRequestException.class, () ->
+                service.validate(new PromoCouponDtos.ValidateRequest("VELO50", BigDecimal.ZERO)));
+    }
 }
 
