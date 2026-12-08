@@ -99,4 +99,21 @@ describe('FareCard Component', () => {
 
     expect(screen.getByText('No captains nearby')).toBeInTheDocument();
   });
+
+  it('supports keyboard selection via Enter and Space and exposes aria-pressed/aria-expanded', () => {
+    const handleSelect = vi.fn();
+    render(<FareCard estimate={mockEstimate} isSelected={false} onSelect={handleSelect} />);
+
+    const card = screen.getByRole('button', { name: /VeloGo Bike/i });
+    expect(card).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.keyDown(card, { key: 'Enter' });
+    fireEvent.keyDown(card, { key: ' ' });
+    expect(handleSelect).toHaveBeenCalledTimes(2);
+
+    const breakdownBtn = screen.getByRole('button', { name: /Breakdown/i });
+    expect(breakdownBtn).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(breakdownBtn);
+    expect(breakdownBtn).toHaveAttribute('aria-expanded', 'true');
+  });
 });

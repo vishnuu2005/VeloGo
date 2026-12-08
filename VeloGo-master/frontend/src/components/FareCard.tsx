@@ -34,10 +34,22 @@ export const FareCard: React.FC<FareCardProps> = ({ estimate, isSelected, onSele
 
   const isWomenBike = estimate.category === 'WOMEN_BIKE';
 
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onSelect();
+    }
+  };
+
   return (
     <div
       onClick={onSelect}
-      role="button" tabIndex={0} aria-selected={isSelected} className={`relative cursor-pointer transition-all duration-200 rounded-2xl border-2 p-4 ${
+      onKeyDown={handleKeyDown}
+      role="button"
+      tabIndex={0}
+      aria-pressed={isSelected}
+      aria-label={`${estimate.categoryName}, ₹${Number(estimate.totalFare || 0).toFixed(2)}, ${estimate.etaText}`}
+      className={`relative cursor-pointer transition-all duration-200 rounded-2xl border-2 p-4 focus:outline-none focus:ring-2 focus:ring-brand-500 ${
         isSelected
           ? isWomenBike
             ? 'border-purple-500 bg-purple-50/40 shadow-glow'
@@ -106,6 +118,7 @@ export const FareCard: React.FC<FareCardProps> = ({ estimate, isSelected, onSele
           )}
           <button
             type="button"
+            aria-expanded={showDetails}
             onClick={(e) => {
               e.stopPropagation();
               setShowDetails(!showDetails);
