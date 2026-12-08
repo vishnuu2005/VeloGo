@@ -86,5 +86,28 @@ class WalletServiceTest {
                 service.debit("u-cust-001", new BigDecimal("120.00"), "Ride fare"));
         verify(transactionRepository, never()).save(any());
     }
+
+    @Test
+    void topUpRejectsExcessiveAmountAndBlankUserId() {
+        assertThrows(BadRequestException.class, () ->
+                service.topUp(" ", new BigDecimal("100.00"), "Invalid"));
+        assertThrows(BadRequestException.class, () ->
+                service.topUp("u-cust-001", new BigDecimal("60000.00"), "Too large"));
+    }
+
+    @Test
+    void topUpRejectsExceedingMaximumWalletBalance() {
+        Wallet wallet = Wallet.builder()
+                .id("w-1")
+                .userId("u-cust-001")
+                .balance(new BigDecimal("90000.00"))
+                .updatedAt(LocalDateTime.now())
+                .build();
+        when(walletRepository.findByUserId("u-cust-001")).thenReturn(Optional.of(wallet));
+
+        assertThrows(BadRequestException.class, () ->
+                service.topUp("u-cust-001", new BigDecimal("20000.00"), "Overflow"));
+        verify(walletRepository, never()).save(any());
+    }
 }
 
