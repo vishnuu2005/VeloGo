@@ -13,7 +13,7 @@ export type RideStatus =
   | 'CANCELLED'
   | 'EXPIRED';
 
-export type PaymentMethod = 'CASH' | 'RAZORPAY' | 'CORPORATE' | 'SUBSCRIPTION_PASS';
+export type PaymentMethod = 'CASH' | 'RAZORPAY' | 'CORPORATE' | 'SUBSCRIPTION_PASS' | 'PROMO_FREE';
 
 export type PaymentStatus = 'PENDING' | 'SUCCESS' | 'FAILED' | 'REFUNDED';
 

@@ -1,6 +1,8 @@
 package com.velogo;
 
 import com.velogo.domain.*;
+import com.velogo.domain.enums.PaymentMethod;
+import com.velogo.domain.enums.PaymentStatus;
 import com.velogo.domain.enums.RideStatus;
 import com.velogo.domain.enums.Role;
 import com.velogo.domain.enums.VehicleCategory;
@@ -41,6 +43,10 @@ class RideServiceTest {
     @Mock private MatchingService matchingService;
     @Mock private NotificationService notificationService;
     @Mock private RideEventPublisher eventPublisher;
+    @Mock private SubscriptionService subscriptionService;
+    @Mock private CorporateService corporateService;
+    @Mock private FareConfigurationRepository fareConfigRepository;
+    @Mock private CompanyRepository companyRepository;
 
     @InjectMocks private RideService rideService;
 
@@ -308,5 +314,119 @@ class RideServiceTest {
         );
 
         assertTrue(ex.getMessage().contains("already have an active ride in progress"));
+    }
+
+    @Test
+    void testBookRide_ZeroFarePromoKeepsPaymentPendingAndSkipsSubscriptionEvaluation() {
+        when(rideRepository.findActiveRidesForCustomer("cust-1")).thenReturn(Collections.emptyList());
+        when(routingService.getRoute(any(), any(), any(), any())).thenReturn(
+                new RoutingService.RouteInfo(new BigDecimal("2.00"), 8, List.of(), List.of())
+        );
+        when(fareCalculationService.calculateFare(eq(VehicleCategory.BIKE), any(), anyInt(), eq("FREERIDE")))
+                .thenReturn(new FareCalculationService.FareBreakdown(
+                        new BigDecimal("25.00"), new BigDecimal("18.00"), new BigDecimal("12.00"),
+                        new BigDecimal("5.00"), new BigDecimal("60.00"), new BigDecimal("60.00"),
+                        BigDecimal.ZERO, BigDecimal.ZERO, "FREERIDE"
+                ));
+        when(matchingService.findNearbyCaptains(eq(VehicleCategory.BIKE), any(), any()))
+                .thenReturn(Collections.emptyList());
+        when(rideRepository.save(any(Ride.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        org.mockito.ArgumentCaptor<Payment> paymentCaptor = org.mockito.ArgumentCaptor.forClass(Payment.class);
+
+        RideDtos.BookRideRequest req = new RideDtos.BookRideRequest(
+                new BigDecimal("12.9716"), new BigDecimal("77.5946"), "MG Road",
+                new BigDecimal("12.9352"), new BigDecimal("77.6245"), "Koramangala",
+                VehicleCategory.BIKE, PaymentMethod.RAZORPAY, "FREERIDE",
+                false, null, null, null, null, false
+        );
+
+        RideDtos.RideDto dto = rideService.bookRide(customer, req);
+
+        assertEquals(BigDecimal.ZERO, dto.finalFare());
+        verify(subscriptionService, never()).evaluateSubscriptionDiscount(any(), any());
+        verify(paymentRepository).save(paymentCaptor.capture());
+        Payment savedPayment = paymentCaptor.getValue();
+        assertEquals(BigDecimal.ZERO, savedPayment.getAmount());
+        assertEquals(PaymentStatus.PENDING, savedPayment.getStatus());
+        assertEquals(PaymentMethod.RAZORPAY, savedPayment.getMethod());
+        assertNull(savedPayment.getRazorpayOrderId());
+    }
+
+    @Test
+    void testCaptainCompleteTrip_SettlesZeroFarePromoRideWithoutExternalPayment() {
+        Ride ride = Ride.builder()
+                .id("ride-free-1")
+                .customer(customer)
+                .captain(captainProfile)
+                .vehicleCategory(VehicleCategory.BIKE)
+                .status(RideStatus.IN_PROGRESS)
+                .estimatedFare(BigDecimal.ZERO)
+                .finalFare(BigDecimal.ZERO)
+                .couponCode("FREERIDE")
+                .distanceKm(new BigDecimal("2.00"))
+                .durationMinutes(8)
+                .build();
+        Payment pending = Payment.builder()
+                .id("pay-free-1")
+                .ride(ride)
+                .customer(customer)
+                .amount(BigDecimal.ZERO)
+                .method(PaymentMethod.RAZORPAY)
+                .status(PaymentStatus.PENDING)
+                .build();
+
+        when(rideRepository.findById("ride-free-1")).thenReturn(Optional.of(ride));
+        when(rideRepository.save(any(Ride.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(customerProfileRepository.findByUserId("cust-1")).thenReturn(Optional.empty());
+        when(paymentRepository.findByRideId("ride-free-1")).thenReturn(Optional.of(pending));
+
+        RideDtos.RideDto completed = rideService.captainCompleteTrip("capt-u-1", "ride-free-1");
+
+        assertEquals(RideStatus.COMPLETED, completed.status());
+        assertEquals(BigDecimal.ZERO, completed.finalFare());
+        assertEquals(PaymentStatus.SUCCESS, pending.getStatus());
+        assertEquals(PaymentMethod.PROMO_FREE, pending.getMethod());
+        assertNull(pending.getRazorpayOrderId());
+        assertNull(pending.getRazorpaySignature());
+        assertEquals("promo_free_ride-free-1", pending.getRazorpayPaymentId());
+        assertNotNull(pending.getCompletedAt());
+        verify(paymentRepository).save(pending);
+    }
+
+    @Test
+    void testCaptainCompleteTrip_PositiveCouponRideRemainsPendingPayment() {
+        Ride ride = Ride.builder()
+                .id("ride-paid-1")
+                .customer(customer)
+                .captain(captainProfile)
+                .vehicleCategory(VehicleCategory.BIKE)
+                .status(RideStatus.IN_PROGRESS)
+                .estimatedFare(new BigDecimal("60.38"))
+                .finalFare(new BigDecimal("60.38"))
+                .couponCode("VELO50")
+                .distanceKm(new BigDecimal("5.00"))
+                .durationMinutes(15)
+                .build();
+        Payment pending = Payment.builder()
+                .id("pay-paid-1")
+                .ride(ride)
+                .customer(customer)
+                .amount(new BigDecimal("60.38"))
+                .method(PaymentMethod.RAZORPAY)
+                .status(PaymentStatus.PENDING)
+                .build();
+
+        when(rideRepository.findById("ride-paid-1")).thenReturn(Optional.of(ride));
+        when(rideRepository.save(any(Ride.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(customerProfileRepository.findByUserId("cust-1")).thenReturn(Optional.empty());
+        when(paymentRepository.findByRideId("ride-paid-1")).thenReturn(Optional.of(pending));
+
+        RideDtos.RideDto completed = rideService.captainCompleteTrip("capt-u-1", "ride-paid-1");
+
+        assertEquals(RideStatus.COMPLETED, completed.status());
+        assertEquals(PaymentStatus.PENDING, pending.getStatus());
+        assertEquals(PaymentMethod.RAZORPAY, pending.getMethod());
+        verify(paymentRepository, never()).save(any());
     }
 }

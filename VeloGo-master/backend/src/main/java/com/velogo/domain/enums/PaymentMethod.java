@@ -4,5 +4,6 @@ public enum PaymentMethod {
     CASH,
     RAZORPAY,
     CORPORATE,
-    SUBSCRIPTION_PASS
+    SUBSCRIPTION_PASS,
+    PROMO_FREE
 }

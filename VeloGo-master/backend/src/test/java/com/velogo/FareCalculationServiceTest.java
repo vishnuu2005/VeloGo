@@ -3,6 +3,7 @@ package com.velogo;
 import com.velogo.domain.Coupon;
 import com.velogo.domain.FareConfiguration;
 import com.velogo.domain.enums.VehicleCategory;
+import com.velogo.exception.BadRequestException;
 import com.velogo.repository.CouponRepository;
 import com.velogo.repository.FareConfigurationRepository;
 import com.velogo.service.FareCalculationService;
@@ -125,5 +126,70 @@ class FareCalculationServiceTest {
         assertEquals(new BigDecimal("40.00"), breakdown.discountAmount());
         assertEquals("VELO50", breakdown.couponCode());
         assertEquals(new BigDecimal("60.38"), breakdown.totalFare());
+    }
+
+    @Test
+    void testZeroFarePromotionalRideWithFreeRideCoupon() {
+        when(fareConfigRepository.findByCategory(VehicleCategory.BIKE)).thenReturn(Optional.of(bikeConfig));
+
+        Coupon freeRide = Coupon.builder()
+                .code("FREERIDE")
+                .discountPercent(new BigDecimal("100.00"))
+                .maxDiscount(new BigDecimal("100.00"))
+                .minRideAmount(BigDecimal.ZERO)
+                .active(true)
+                .expiryDate(LocalDateTime.now().plusDays(10))
+                .build();
+
+        when(couponRepository.findByCodeIgnoreCaseAndActiveTrue("FREERIDE")).thenReturn(Optional.of(freeRide));
+
+        FareCalculationService.FareBreakdown breakdown = fareCalculationService.calculateFare(
+                VehicleCategory.BIKE,
+                new BigDecimal("2.00"),
+                8,
+                "FREERIDE"
+        );
+
+        assertEquals("FREERIDE", breakdown.couponCode());
+        assertEquals(BigDecimal.ZERO.setScale(2), breakdown.taxAmount());
+        assertEquals(BigDecimal.ZERO.setScale(2), breakdown.totalFare());
+    }
+
+    @Test
+    void testPartialPromoCouponPreservesDiscountBelowMinimumFare() {
+        when(fareConfigRepository.findByCategory(VehicleCategory.BIKE)).thenReturn(Optional.of(bikeConfig));
+
+        Coupon halfOff = Coupon.builder()
+                .code("HALF50")
+                .discountPercent(new BigDecimal("50.00"))
+                .maxDiscount(new BigDecimal("30.00"))
+                .minRideAmount(new BigDecimal("35.00"))
+                .active(true)
+                .expiryDate(LocalDateTime.now().plusDays(5))
+                .build();
+
+        when(couponRepository.findByCodeIgnoreCaseAndActiveTrue("HALF50")).thenReturn(Optional.of(halfOff));
+
+        // Subtotal = 39.00, 50% discount = 19.50 -> afterDiscount = 19.50, tax 5% = 0.98 -> total = 20.48 (< minFare 35.00)
+        FareCalculationService.FareBreakdown breakdown = fareCalculationService.calculateFare(
+                VehicleCategory.BIKE,
+                new BigDecimal("1.00"),
+                0,
+                "HALF50"
+        );
+
+        assertEquals("HALF50", breakdown.couponCode());
+        assertEquals(new BigDecimal("20.48"), breakdown.totalFare());
+        assertTrue(breakdown.totalFare().compareTo(new BigDecimal("35.00")) < 0);
+    }
+
+    @Test
+    void testRejectsNullCategoryAndNegativeInputs() {
+        assertThrows(BadRequestException.class, () ->
+                fareCalculationService.calculateFare(null, BigDecimal.ONE, 5, null));
+        assertThrows(BadRequestException.class, () ->
+                fareCalculationService.calculateFare(VehicleCategory.BIKE, new BigDecimal("-1.0"), 5, null));
+        assertThrows(BadRequestException.class, () ->
+                fareCalculationService.calculateFare(VehicleCategory.BIKE, BigDecimal.ONE, -1, null));
     }
 }
