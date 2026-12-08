@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import '@testing-library/jest-dom/vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { Navbar } from '../Navbar';
 import { useAuth } from '../../context/AuthContext';
@@ -58,5 +58,37 @@ describe('Navbar Component', () => {
     const logoutBtn = screen.getByRole('button', { name: 'Logout' });
     fireEvent.click(logoutBtn);
     expect(logoutMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes mobile menu and logs out when mobile Logout button is clicked', () => {
+    const logoutMock = vi.fn();
+    vi.mocked(useAuth).mockReturnValue({
+      user: {
+        id: 'u-1',
+        fullName: 'Asha',
+        email: 'asha@velogo.com',
+        role: 'ROLE_CUSTOMER',
+      },
+      logout: logoutMock,
+    } as never);
+
+    render(
+      <MemoryRouter>
+        <Navbar />
+      </MemoryRouter>
+    );
+
+    const toggleBtn = screen.getByRole('button', { name: /Open navigation menu/i });
+    fireEvent.click(toggleBtn);
+    const mobileMenu = document.getElementById('mobile-nav-menu');
+    expect(mobileMenu).toBeInTheDocument();
+
+    const mobileLogoutBtn = within(mobileMenu as HTMLElement).getByRole('button', { name: 'Logout' });
+    expect(mobileLogoutBtn).toHaveAttribute('type', 'button');
+
+    fireEvent.click(mobileLogoutBtn);
+    expect(logoutMock).toHaveBeenCalledTimes(1);
+    expect(document.getElementById('mobile-nav-menu')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Open navigation menu/i })).toHaveAttribute('aria-expanded', 'false');
   });
 });

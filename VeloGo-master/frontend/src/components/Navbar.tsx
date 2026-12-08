@@ -33,6 +33,7 @@ export const Navbar: React.FC = () => {
   }, [mobileMenuOpen]);
 
   const handleLogout = () => {
+    setMobileMenuOpen(false);
     logout();
     navigate('/login');
   };
@@ -271,6 +272,7 @@ export const Navbar: React.FC = () => {
                   <p className="text-xs text-slate-500">{user.email}</p>
                 </div>
                 <button
+                  type="button"
                   onClick={handleLogout}
                   className="px-3 py-1.5 text-xs font-bold text-red-600 bg-red-50 rounded-lg"
                 >
