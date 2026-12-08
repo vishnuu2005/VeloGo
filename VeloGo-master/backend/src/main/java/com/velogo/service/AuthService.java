@@ -41,7 +41,8 @@ public class AuthService {
     @Transactional
     public AuthDtos.AuthResponse login(AuthDtos.LoginRequest req) {
         String identifier = req.emailOrPhone() != null ? req.emailOrPhone().trim() : "";
-        User user = userRepository.findByEmail(identifier)
+        String normalizedEmail = identifier.toLowerCase();
+        User user = userRepository.findByEmail(normalizedEmail)
                 .or(() -> userRepository.findByPhone(identifier))
                 .orElseThrow(() -> new UnauthorizedException("Invalid email/phone or password."));
 
@@ -221,7 +222,16 @@ public class AuthService {
 
     @Transactional
     public void logout(String userId, String refreshToken) {
-        refreshTokenRepository.revokeAllByUserId(userId);
+        if (refreshToken != null && !refreshToken.isBlank()) {
+            refreshTokenRepository.findByTokenHashAndRevokedFalse(refreshToken.trim())
+                    .ifPresent(token -> {
+                        token.setRevoked(true);
+                        refreshTokenRepository.save(token);
+                    });
+        }
+        if (userId != null && !userId.isBlank()) {
+            refreshTokenRepository.revokeAllByUserId(userId);
+        }
     }
 
     @Transactional(readOnly = true)
