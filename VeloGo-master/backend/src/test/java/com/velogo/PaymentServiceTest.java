@@ -189,5 +189,4 @@ class PaymentServiceTest {
         assertEquals(PaymentMethod.RAZORPAY, receipt.method());
         assertEquals(new BigDecimal("60.38"), receipt.totalAmount());
     }
-    }
 }

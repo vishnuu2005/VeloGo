@@ -192,5 +192,4 @@ class FareCalculationServiceTest {
         assertThrows(BadRequestException.class, () ->
                 fareCalculationService.calculateFare(VehicleCategory.BIKE, BigDecimal.ONE, -1, null));
     }
-    }
 }

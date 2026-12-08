@@ -429,5 +429,4 @@ class RideServiceTest {
         assertEquals(PaymentMethod.RAZORPAY, pending.getMethod());
         verify(paymentRepository, never()).save(any());
     }
-    }
 }
