@@ -78,5 +78,34 @@ class RidePoolServiceTest {
         assertEquals(1, res.availableSeats());
         assertEquals(RidePoolStatus.OPEN, res.status());
     }
+
+    @Test
+    void createRejectsInvalidSeatsAndSameOriginDestination() {
+        assertThrows(BadRequestException.class, () -> service.create(
+                new RidePoolDtos.CreatePoolRequest("HSR", "Whitefield", LocalDateTime.now().plusHours(1), 0)
+        ));
+        assertThrows(BadRequestException.class, () -> service.create(
+                new RidePoolDtos.CreatePoolRequest("HSR", "Whitefield", LocalDateTime.now().plusHours(1), 8)
+        ));
+        assertThrows(BadRequestException.class, () -> service.create(
+                new RidePoolDtos.CreatePoolRequest("HSR", "hsr", LocalDateTime.now().plusHours(1), 3)
+        ));
+    }
+
+    @Test
+    void joinRejectsDepartedPool() {
+        RidePool departed = RidePool.builder()
+                .id("pool-2")
+                .originArea("HSR")
+                .destinationArea("Whitefield")
+                .departureTime(LocalDateTime.now().minusMinutes(5))
+                .maxSeats(3)
+                .availableSeats(2)
+                .status(RidePoolStatus.OPEN)
+                .build();
+        when(repository.findById("pool-2")).thenReturn(Optional.of(departed));
+
+        assertThrows(BadRequestException.class, () -> service.join("pool-2"));
+    }
 }
 

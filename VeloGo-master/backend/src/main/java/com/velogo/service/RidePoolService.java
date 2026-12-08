@@ -35,6 +35,12 @@ public class RidePoolService {
         if (!request.departureTime().isAfter(LocalDateTime.now())) {
             throw new BadRequestException("Departure time must be in the future.");
         }
+        if (request.maxSeats() == null || request.maxSeats() < 1 || request.maxSeats() > 6) {
+            throw new BadRequestException("Max seats must be between 1 and 6.");
+        }
+        if (request.originArea().trim().equalsIgnoreCase(request.destinationArea().trim())) {
+            throw new BadRequestException("Origin and destination areas must be different.");
+        }
 
         RidePool pool = RidePool.builder()
                 .id(UUID.randomUUID().toString())
@@ -55,6 +61,9 @@ public class RidePoolService {
         if (pool.getStatus() == RidePoolStatus.CLOSED) {
             throw new BadRequestException("This ride pool is closed.");
         }
+        if (pool.getDepartureTime().isBefore(LocalDateTime.now())) {
+            throw new BadRequestException("Cannot join a ride pool that has already departed.");
+        }
         if (pool.getAvailableSeats() <= 0) {
             throw new BadRequestException("No seats available in this ride pool.");
         }
@@ -71,6 +80,9 @@ public class RidePoolService {
     @Transactional
     public RidePoolDtos.RidePoolResponse leave(String id) {
         RidePool pool = findPoolOrThrow(id);
+        if (pool.getStatus() == RidePoolStatus.CLOSED) {
+            throw new BadRequestException("Cannot leave a closed ride pool.");
+        }
         if (pool.getAvailableSeats() >= pool.getMaxSeats()) {
             throw new BadRequestException("All seats are already available in this ride pool.");
         }
