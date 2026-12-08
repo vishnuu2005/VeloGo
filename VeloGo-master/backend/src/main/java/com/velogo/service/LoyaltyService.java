@@ -20,22 +20,25 @@ public class LoyaltyService {
 
     private static final int SILVER_THRESHOLD = 500;
     private static final int GOLD_THRESHOLD = 1500;
+    private static final int MAX_EARN_POINTS_PER_TX = 10000;
     private static final BigDecimal RUPEES_PER_10_POINTS = new BigDecimal("5.00");
 
     private final LoyaltyAccountRepository loyaltyAccountRepository;
 
     @Transactional
     public LoyaltyDtos.LoyaltyAccountResponse getAccount(String userId) {
+        validateUserId(userId);
         return toResponse(getOrCreate(userId));
     }
 
     @Transactional
     public LoyaltyDtos.LoyaltyAccountResponse earnPoints(String userId, int pointsToAdd) {
-        if (pointsToAdd <= 0) {
-            throw new BadRequestException("Earned points must be positive.");
+        validateUserId(userId);
+        if (pointsToAdd <= 0 || pointsToAdd > MAX_EARN_POINTS_PER_TX) {
+            throw new BadRequestException("Earned points must be between 1 and " + MAX_EARN_POINTS_PER_TX + ".");
         }
         LoyaltyAccount account = getOrCreate(userId);
-        int updatedPoints = account.getPoints() + pointsToAdd;
+        int updatedPoints = Math.addExact(account.getPoints(), pointsToAdd);
         account.setPoints(updatedPoints);
         account.setTier(resolveTier(updatedPoints));
         return toResponse(loyaltyAccountRepository.save(account));
@@ -43,6 +46,7 @@ public class LoyaltyService {
 
     @Transactional
     public LoyaltyDtos.RedeemResponse redeemPoints(String userId, int pointsToRedeem) {
+        validateUserId(userId);
         if (pointsToRedeem < 10) {
             throw new BadRequestException("Minimum 10 points required to redeem a voucher.");
         }
@@ -69,6 +73,12 @@ public class LoyaltyService {
                 remaining,
                 account.getTier()
         );
+    }
+
+    private void validateUserId(String userId) {
+        if (userId == null || userId.isBlank()) {
+            throw new BadRequestException("User ID is required for loyalty operations.");
+        }
     }
 
     private LoyaltyAccount getOrCreate(String userId) {

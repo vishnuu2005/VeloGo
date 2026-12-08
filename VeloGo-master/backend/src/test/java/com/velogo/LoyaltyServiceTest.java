@@ -79,5 +79,13 @@ class LoyaltyServiceTest {
 
         assertThrows(BadRequestException.class, () -> service.redeemPoints("u-cust-001", 50));
     }
+
+    @Test
+    void rejectsBlankUserIdAndExcessivePointsEarn() {
+        assertThrows(BadRequestException.class, () -> service.getAccount("  "));
+        assertThrows(BadRequestException.class, () -> service.earnPoints("u-cust-001", 0));
+        assertThrows(BadRequestException.class, () -> service.earnPoints("u-cust-001", 50000));
+        assertThrows(BadRequestException.class, () -> service.redeemPoints("u-cust-001", 5));
+    }
 }
 
