@@ -26,16 +26,24 @@ public class LoyaltyService {
 
     @Transactional
     public LoyaltyDtos.LoyaltyAccountResponse getAccount(String userId) {
+        validateUserId(userId);
         return toResponse(getOrCreate(userId));
     }
 
     @Transactional
     public LoyaltyDtos.LoyaltyAccountResponse earnPoints(String userId, int pointsToAdd) {
+        validateUserId(userId);
         if (pointsToAdd <= 0) {
             throw new BadRequestException("Earned points must be positive.");
         }
         LoyaltyAccount account = getOrCreate(userId);
-        int updatedPoints = account.getPoints() + pointsToAdd;
+        int currentPoints = account.getPoints() != null ? account.getPoints() : 0;
+        int updatedPoints;
+        try {
+            updatedPoints = Math.addExact(currentPoints, pointsToAdd);
+        } catch (ArithmeticException ex) {
+            throw new BadRequestException("Loyalty points balance exceeds maximum allowed points.");
+        }
         account.setPoints(updatedPoints);
         account.setTier(resolveTier(updatedPoints));
         return toResponse(loyaltyAccountRepository.save(account));
@@ -43,6 +51,7 @@ public class LoyaltyService {
 
     @Transactional
     public LoyaltyDtos.RedeemResponse redeemPoints(String userId, int pointsToRedeem) {
+        validateUserId(userId);
         if (pointsToRedeem < 10) {
             throw new BadRequestException("Minimum 10 points required to redeem a voucher.");
         }
@@ -69,6 +78,12 @@ public class LoyaltyService {
                 remaining,
                 account.getTier()
         );
+    }
+
+    private void validateUserId(String userId) {
+        if (userId == null || userId.isBlank()) {
+            throw new BadRequestException("User ID is required for loyalty operations.");
+        }
     }
 
     private LoyaltyAccount getOrCreate(String userId) {
