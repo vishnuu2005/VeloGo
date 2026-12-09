@@ -19,6 +19,9 @@ import java.util.UUID;
 @Transactional(readOnly = true)
 public class RidePoolService {
 
+    private static final int MIN_SEATS = 1;
+    private static final int MAX_SEATS = 6;
+
     private final RidePoolRepository ridePoolRepository;
 
     public List<RidePoolDtos.RidePoolResponse> listOpenPools(String origin, String destination) {
@@ -32,14 +35,25 @@ public class RidePoolService {
 
     @Transactional
     public RidePoolDtos.RidePoolResponse create(RidePoolDtos.CreatePoolRequest request) {
-        if (!request.departureTime().isAfter(LocalDateTime.now())) {
+        if (request == null) {
+            throw new BadRequestException("Ride pool request is required.");
+        }
+        String origin = normalizeRequiredArea(request.originArea(), "Origin area is required.");
+        String destination = normalizeRequiredArea(request.destinationArea(), "Destination area is required.");
+        if (origin.equalsIgnoreCase(destination)) {
+            throw new BadRequestException("Origin and destination areas must be different.");
+        }
+        if (request.departureTime() == null || !request.departureTime().isAfter(LocalDateTime.now())) {
             throw new BadRequestException("Departure time must be in the future.");
+        }
+        if (request.maxSeats() == null || request.maxSeats() < MIN_SEATS || request.maxSeats() > MAX_SEATS) {
+            throw new BadRequestException("Max seats must be between " + MIN_SEATS + " and " + MAX_SEATS + ".");
         }
 
         RidePool pool = RidePool.builder()
                 .id(UUID.randomUUID().toString())
-                .originArea(request.originArea().trim())
-                .destinationArea(request.destinationArea().trim())
+                .originArea(origin)
+                .destinationArea(destination)
                 .departureTime(request.departureTime())
                 .maxSeats(request.maxSeats())
                 .availableSeats(request.maxSeats())
@@ -55,8 +69,13 @@ public class RidePoolService {
         if (pool.getStatus() == RidePoolStatus.CLOSED) {
             throw new BadRequestException("This ride pool is closed.");
         }
-        if (pool.getAvailableSeats() <= 0) {
+        if (pool.getStatus() == RidePoolStatus.FULL
+                || pool.getAvailableSeats() == null
+                || pool.getAvailableSeats() <= 0) {
             throw new BadRequestException("No seats available in this ride pool.");
+        }
+        if (pool.getDepartureTime() == null || !pool.getDepartureTime().isAfter(LocalDateTime.now())) {
+            throw new BadRequestException("Cannot join a ride pool that has already departed.");
         }
 
         int updatedSeats = pool.getAvailableSeats() - 1;
@@ -71,6 +90,9 @@ public class RidePoolService {
     @Transactional
     public RidePoolDtos.RidePoolResponse leave(String id) {
         RidePool pool = findPoolOrThrow(id);
+        if (pool.getStatus() == RidePoolStatus.CLOSED) {
+            throw new BadRequestException("Cannot leave a closed ride pool.");
+        }
         if (pool.getAvailableSeats() >= pool.getMaxSeats()) {
             throw new BadRequestException("All seats are already available in this ride pool.");
         }
@@ -81,6 +103,13 @@ public class RidePoolService {
         }
 
         return toResponse(ridePoolRepository.save(pool));
+    }
+
+    private String normalizeRequiredArea(String area, String errorMessage) {
+        if (area == null || area.isBlank()) {
+            throw new BadRequestException(errorMessage);
+        }
+        return area.trim();
     }
 
     private RidePool findPoolOrThrow(String id) {
