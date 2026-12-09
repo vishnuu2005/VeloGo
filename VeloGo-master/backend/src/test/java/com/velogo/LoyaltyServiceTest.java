@@ -16,7 +16,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class LoyaltyServiceTest {
@@ -78,6 +78,59 @@ class LoyaltyServiceTest {
         when(repository.findByUserId("u-cust-001")).thenReturn(Optional.of(account));
 
         assertThrows(BadRequestException.class, () -> service.redeemPoints("u-cust-001", 50));
+    }
+
+    @Test
+    void earnPointsAllowsLargeEarnWithoutUnapprovedPerTransactionCap() {
+        LoyaltyAccount account = LoyaltyAccount.builder()
+                .id("l-1")
+                .userId("u-cust-001")
+                .points(100)
+                .tier(LoyaltyTier.BRONZE)
+                .build();
+        when(repository.findByUserId("u-cust-001")).thenReturn(Optional.of(account));
+        when(repository.save(any(LoyaltyAccount.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        var res = service.earnPoints("u-cust-001", 50_000);
+
+        assertEquals(50_100, res.points());
+        assertEquals(LoyaltyTier.GOLD, res.tier());
+        verify(repository).save(account);
+    }
+
+    @Test
+    void earnPointsTranslatesIntegerOverflowToBadRequestException() {
+        LoyaltyAccount nearMax = LoyaltyAccount.builder()
+                .id("l-1")
+                .userId("u-cust-001")
+                .points(Integer.MAX_VALUE - 5)
+                .tier(LoyaltyTier.GOLD)
+                .build();
+        when(repository.findByUserId("u-cust-001")).thenReturn(Optional.of(nearMax));
+
+        assertThrows(BadRequestException.class, () -> service.earnPoints("u-cust-001", 10));
+        assertThrows(BadRequestException.class, () -> service.earnPoints("u-cust-001", Integer.MAX_VALUE));
+        assertEquals(Integer.MAX_VALUE - 5, nearMax.getPoints());
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void loyaltyOperationsRejectNullAndBlankUserIdsWithoutRepositoryAccess() {
+        for (String invalidUserId : new String[]{null, "", "   "}) {
+            assertThrows(BadRequestException.class, () -> service.getAccount(invalidUserId));
+            assertThrows(BadRequestException.class, () -> service.earnPoints(invalidUserId, 100));
+            assertThrows(BadRequestException.class, () -> service.redeemPoints(invalidUserId, 10));
+        }
+        verifyNoInteractions(repository);
+    }
+
+    @Test
+    void earnAndRedeemRejectInvalidPointAmounts() {
+        assertThrows(BadRequestException.class, () -> service.earnPoints("u-cust-001", 0));
+        assertThrows(BadRequestException.class, () -> service.earnPoints("u-cust-001", -25));
+        assertThrows(BadRequestException.class, () -> service.redeemPoints("u-cust-001", 9));
+        assertThrows(BadRequestException.class, () -> service.redeemPoints("u-cust-001", 0));
+        verifyNoInteractions(repository);
     }
 }
 
