@@ -25,14 +25,17 @@ public class ScheduledRideService {
 
     @Transactional
     public ScheduledRideDtos.ScheduledRideResponse create(ScheduledRideDtos.CreateRequest request) {
+        String pickup = normalizeRequiredLocation(request.pickupLocation(), "Pickup location is required.");
+        String drop = normalizeRequiredLocation(request.dropLocation(), "Drop location is required.");
+        validateDistinctLocations(pickup, drop);
         validateFutureTime(request.scheduledTime());
         validateNoConflictingSlot(request.userId(), request.scheduledTime(), null);
 
         ScheduledRide ride = ScheduledRide.builder()
                 .id(UUID.randomUUID().toString())
                 .userId(request.userId().trim())
-                .pickupLocation(request.pickupLocation().trim())
-                .dropLocation(request.dropLocation().trim())
+                .pickupLocation(pickup)
+                .dropLocation(drop)
                 .scheduledTime(request.scheduledTime())
                 .status(ScheduledRideStatus.SCHEDULED)
                 .createdAt(LocalDateTime.now())
@@ -59,11 +62,19 @@ public class ScheduledRideService {
             throw new BadRequestException("Only SCHEDULED rides can be updated.");
         }
 
-        if (request.pickupLocation() != null && !request.pickupLocation().isBlank()) {
-            ride.setPickupLocation(request.pickupLocation().trim());
+        String nextPickup = hasText(request.pickupLocation())
+                ? request.pickupLocation().trim()
+                : ride.getPickupLocation();
+        String nextDrop = hasText(request.dropLocation())
+                ? request.dropLocation().trim()
+                : ride.getDropLocation();
+        validateDistinctLocations(nextPickup, nextDrop);
+
+        if (hasText(request.pickupLocation())) {
+            ride.setPickupLocation(nextPickup);
         }
-        if (request.dropLocation() != null && !request.dropLocation().isBlank()) {
-            ride.setDropLocation(request.dropLocation().trim());
+        if (hasText(request.dropLocation())) {
+            ride.setDropLocation(nextDrop);
         }
         if (request.scheduledTime() != null) {
             validateFutureTime(request.scheduledTime());
@@ -97,6 +108,26 @@ public class ScheduledRideService {
     private ScheduledRide findRideOrThrow(String id) {
         return scheduledRideRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Scheduled ride not found with id: " + id));
+    }
+
+    private boolean hasText(String value) {
+        return value != null && !value.isBlank();
+    }
+
+    private String normalizeRequiredLocation(String location, String errorMessage) {
+        if (!hasText(location)) {
+            throw new BadRequestException(errorMessage);
+        }
+        return location.trim();
+    }
+
+    private void validateDistinctLocations(String pickupLocation, String dropLocation) {
+        if (!hasText(pickupLocation) || !hasText(dropLocation)) {
+            throw new BadRequestException("Pickup and drop locations are required.");
+        }
+        if (pickupLocation.trim().equalsIgnoreCase(dropLocation.trim())) {
+            throw new BadRequestException("Pickup and drop locations must be different.");
+        }
     }
 
     private void validateFutureTime(LocalDateTime scheduledTime) {
