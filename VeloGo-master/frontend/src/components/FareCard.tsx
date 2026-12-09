@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import { CategoryEstimate, VehicleCategory } from '../types';
 import { Bike, Car, ChevronDown, ChevronUp, Clock, ShieldCheck } from 'lucide-react';
 
@@ -10,6 +10,7 @@ interface FareCardProps {
 
 export const FareCard: React.FC<FareCardProps> = ({ estimate, isSelected, onSelect }) => {
   const [showDetails, setShowDetails] = useState(false);
+  const breakdownId = useId();
 
   const getCategoryIcon = (cat: VehicleCategory) => {
     switch (cat) {
@@ -36,8 +37,7 @@ export const FareCard: React.FC<FareCardProps> = ({ estimate, isSelected, onSele
 
   return (
     <div
-      onClick={onSelect}
-      role="button" tabIndex={0} aria-selected={isSelected} className={`relative cursor-pointer transition-all duration-200 rounded-2xl border-2 p-4 ${
+      className={`relative transition-all duration-200 rounded-2xl border-2 p-4 ${
         isSelected
           ? isWomenBike
             ? 'border-purple-500 bg-purple-50/40 shadow-glow'
@@ -45,7 +45,14 @@ export const FareCard: React.FC<FareCardProps> = ({ estimate, isSelected, onSele
           : 'border-slate-200 bg-white hover:border-slate-300 hover:shadow-md'
       }`}
     >
-      <div className="flex items-center justify-between">
+      <button
+        type="button"
+        onClick={onSelect}
+        aria-pressed={isSelected}
+        className={`w-full text-left flex items-center justify-between gap-3 cursor-pointer rounded-xl focus-visible:outline-none focus-visible:ring-2 ${
+          isWomenBike ? 'focus-visible:ring-purple-500' : 'focus-visible:ring-brand-500'
+        }`}
+      >
         {/* Left: Icon & Category name */}
         <div className="flex items-center gap-3">
           <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${isWomenBike ? 'bg-purple-50' : 'bg-slate-100'}`}>
@@ -73,8 +80,8 @@ export const FareCard: React.FC<FareCardProps> = ({ estimate, isSelected, onSele
           </div>
         </div>
 
-        {/* Right: Price & select indicator */}
-        <div className="text-right">
+        {/* Right: Price summary */}
+        <div className="text-right shrink-0">
           {estimate.isSubscriptionFreeRide ? (
             <div>
               <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-400 text-slate-950 uppercase tracking-wider mb-1 animate-pulse">
@@ -104,22 +111,27 @@ export const FareCard: React.FC<FareCardProps> = ({ estimate, isSelected, onSele
               </p>
             </div>
           )}
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              setShowDetails(!showDetails);
-            }}
-            className="text-[11px] font-medium text-brand-700 hover:underline inline-flex items-center gap-0.5 mt-0.5"
-          >
-            Breakdown {showDetails ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-          </button>
         </div>
+      </button>
+
+      <div className="mt-1 flex justify-end">
+        <button
+          type="button"
+          aria-expanded={showDetails}
+          aria-controls={breakdownId}
+          onClick={() => setShowDetails((prev) => !prev)}
+          className="text-[11px] font-medium text-brand-700 hover:underline inline-flex items-center gap-0.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+        >
+          Breakdown {showDetails ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+        </button>
       </div>
 
       {/* Breakdown Details Collapsible */}
       {showDetails && (
-        <div className="mt-3 pt-3 border-t border-slate-200/80 text-xs text-slate-600 space-y-1.5 animate-fadeIn">
+        <div
+          id={breakdownId}
+          className="mt-3 pt-3 border-t border-slate-200/80 text-xs text-slate-600 space-y-1.5 animate-fadeIn"
+        >
           <div className="flex justify-between">
             <span>Base Fare</span>
             <span>₹{Number(estimate.baseFare || 0).toFixed(2)}</span>

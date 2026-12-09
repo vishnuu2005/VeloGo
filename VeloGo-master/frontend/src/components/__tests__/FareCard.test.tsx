@@ -99,4 +99,93 @@ describe('FareCard Component', () => {
 
     expect(screen.getByText('No captains nearby')).toBeInTheDocument();
   });
+
+  // jsdom does not synthesize native <button> click events from raw keyDown/keyUp dispatches;
+  // verify neither keyDown nor keyUp is prevented (which broke PR #97) and trigger native activation.
+  const activateNativeButtonWithKey = (button: HTMLButtonElement, key: 'Enter' | ' ') => {
+    button.focus();
+    expect(button).toHaveFocus();
+    const keyDownAllowed = fireEvent.keyDown(button, { key });
+    const keyUpAllowed = fireEvent.keyUp(button, { key });
+    expect(keyDownAllowed).toBe(true);
+    expect(keyUpAllowed).toBe(true);
+    if ((key === 'Enter' && keyDownAllowed) || (key === ' ' && keyDownAllowed && keyUpAllowed)) {
+      fireEvent.click(button);
+    }
+  };
+
+  it('exposes aria-pressed on native selection button and supports click, Enter, and Space', () => {
+    const handleSelect = vi.fn();
+    const { rerender } = render(<FareCard estimate={mockEstimate} isSelected={false} onSelect={handleSelect} />);
+
+    const selectBtn = screen.getByRole('button', { name: /VeloGo Bike/i }) as HTMLButtonElement;
+    expect(selectBtn).toHaveAttribute('type', 'button');
+    expect(selectBtn).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(selectBtn);
+    activateNativeButtonWithKey(selectBtn, 'Enter');
+    activateNativeButtonWithKey(selectBtn, ' ');
+    expect(handleSelect).toHaveBeenCalledTimes(3);
+
+    const breakdownBtn = screen.getByRole('button', { name: /Breakdown/i });
+    expect(breakdownBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('Base Fare')).not.toBeInTheDocument();
+
+    rerender(<FareCard estimate={mockEstimate} isSelected={true} onSelect={handleSelect} />);
+    expect(selectBtn).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('activates Breakdown via click, Enter, and Space with aria-expanded and aria-controls without calling onSelect', () => {
+    const handleSelect = vi.fn();
+    render(<FareCard estimate={mockEstimate} isSelected={false} onSelect={handleSelect} />);
+
+    const breakdownBtn = screen.getByRole('button', { name: /Breakdown/i }) as HTMLButtonElement;
+    const controlsId = breakdownBtn.getAttribute('aria-controls');
+    expect(controlsId).toBeTruthy();
+    expect(breakdownBtn).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(breakdownBtn);
+    expect(breakdownBtn).toHaveAttribute('aria-expanded', 'true');
+    const detailsPanel = controlsId ? document.getElementById(controlsId) : null;
+    expect(detailsPanel).toBeInTheDocument();
+    expect(detailsPanel).toContainElement(screen.getByText('Base Fare'));
+
+    activateNativeButtonWithKey(breakdownBtn, 'Enter');
+    expect(breakdownBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('Base Fare')).not.toBeInTheDocument();
+
+    activateNativeButtonWithKey(breakdownBtn, ' ');
+    expect(breakdownBtn).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Base Fare')).toBeInTheDocument();
+
+    expect(handleSelect).not.toHaveBeenCalled();
+  });
+
+  it('exposes selection and Breakdown as independent tab-reachable controls with no nested interactive elements', () => {
+    const handleSelect = vi.fn();
+    render(<FareCard estimate={mockEstimate} isSelected={false} onSelect={handleSelect} />);
+
+    const buttons = screen.getAllByRole('button') as HTMLButtonElement[];
+    expect(buttons).toHaveLength(2);
+    const [selectBtn, breakdownBtn] = buttons;
+
+    expect(selectBtn.tabIndex).toBe(0);
+    expect(breakdownBtn.tabIndex).toBe(0);
+    expect(selectBtn.compareDocumentPosition(breakdownBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    selectBtn.focus();
+    expect(selectBtn).toHaveFocus();
+    breakdownBtn.focus();
+    expect(breakdownBtn).toHaveFocus();
+
+    expect(selectBtn.contains(breakdownBtn)).toBe(false);
+    expect(breakdownBtn.contains(selectBtn)).toBe(false);
+    expect(selectBtn.querySelector('button, a, input, select, textarea, [tabindex], [role="button"]')).toBeNull();
+    expect(breakdownBtn.querySelector('button, a, input, select, textarea, [tabindex], [role="button"]')).toBeNull();
+
+    fireEvent.click(breakdownBtn);
+    const detailsPanel = document.getElementById(breakdownBtn.getAttribute('aria-controls') || '');
+    expect(detailsPanel).toBeInTheDocument();
+    expect(selectBtn.contains(detailsPanel)).toBe(false);
+  });
 });
