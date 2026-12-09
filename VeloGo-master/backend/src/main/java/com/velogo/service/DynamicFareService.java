@@ -2,6 +2,7 @@ package com.velogo.service;
 
 import com.velogo.config.SurgePricingConfig;
 import com.velogo.dto.DynamicFareDtos;
+import com.velogo.exception.BadRequestException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -20,18 +21,20 @@ public class DynamicFareService {
     private static final BigDecimal DEFAULT_WAYPOINT_LEG_KM = new BigDecimal("3.00");
     private static final int MINUTES_PER_KM = 3;
     private static final int DWELL_MINUTES_PER_STOP = 4;
+    private static final int MAX_WAYPOINTS = 10;
 
     private final SurgePricingConfig surgePricingConfig;
 
     public DynamicFareDtos.FareEstimateResponse estimate(DynamicFareDtos.FareEstimateRequest request) {
+        validateRequest(request);
         List<DynamicFareDtos.WaypointInput> waypoints = request.waypoints() == null ? List.of() : request.waypoints();
+        if (waypoints.size() > MAX_WAYPOINTS) {
+            throw new BadRequestException("A maximum of " + MAX_WAYPOINTS + " intermediate stops is supported.");
+        }
 
         BigDecimal totalDistanceKm = DEFAULT_BASE_LEG_KM;
         for (DynamicFareDtos.WaypointInput wp : waypoints) {
-            BigDecimal leg = (wp.legDistanceKm() != null && wp.legDistanceKm().compareTo(BigDecimal.ZERO) > 0)
-                    ? wp.legDistanceKm()
-                    : DEFAULT_WAYPOINT_LEG_KM;
-            totalDistanceKm = totalDistanceKm.add(leg);
+            totalDistanceKm = totalDistanceKm.add(resolveWaypointLegDistance(wp));
         }
 
         int estimatedMinutes = totalDistanceKm.multiply(BigDecimal.valueOf(MINUTES_PER_KM))
@@ -42,6 +45,9 @@ public class DynamicFareService {
         BigDecimal timeFare = BigDecimal.valueOf(estimatedMinutes).multiply(PER_MINUTE_RATE).setScale(2, RoundingMode.HALF_UP);
 
         SurgePricingConfig.SurgeWindow surge = surgePricingConfig.resolveSurge(request.timestamp());
+        if (surge == null || surge.multiplier() == null || surge.multiplier().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BadRequestException("Invalid surge pricing configuration.");
+        }
         BigDecimal subtotal = BASE_FARE.add(distanceFare).add(timeFare);
         BigDecimal totalFare = subtotal.multiply(surge.multiplier()).setScale(2, RoundingMode.HALF_UP);
 
@@ -55,6 +61,33 @@ public class DynamicFareService {
                 estimatedMinutes,
                 surge.label()
         );
+    }
+
+    private void validateRequest(DynamicFareDtos.FareEstimateRequest request) {
+        if (request == null) {
+            throw new BadRequestException("Fare estimate request is required.");
+        }
+        if (request.pickup() == null || request.pickup().isBlank()) {
+            throw new BadRequestException("Pickup location is required.");
+        }
+        if (request.drop() == null || request.drop().isBlank()) {
+            throw new BadRequestException("Drop location is required.");
+        }
+    }
+
+    private BigDecimal resolveWaypointLegDistance(DynamicFareDtos.WaypointInput wp) {
+        if (wp == null) {
+            throw new BadRequestException("Waypoint entry cannot be null.");
+        }
+        if (wp.address() == null || wp.address().isBlank()) {
+            throw new BadRequestException("Waypoint address is required.");
+        }
+        if (wp.legDistanceKm() != null && wp.legDistanceKm().compareTo(BigDecimal.ZERO) < 0) {
+            throw new BadRequestException("Waypoint leg distance cannot be negative.");
+        }
+        return (wp.legDistanceKm() != null && wp.legDistanceKm().compareTo(BigDecimal.ZERO) > 0)
+                ? wp.legDistanceKm()
+                : DEFAULT_WAYPOINT_LEG_KM;
     }
 }
 
