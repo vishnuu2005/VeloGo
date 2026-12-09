@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -26,24 +27,24 @@ public class WalletService {
 
     @Transactional
     public WalletDtos.WalletResponse getWallet(String userId) {
+        validateUserId(userId);
         return toWalletResponse(getOrCreateWallet(userId));
     }
 
     @Transactional
     public WalletDtos.WalletResponse topUp(String userId, BigDecimal amount, String reference) {
-        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new BadRequestException("Top-up amount must be greater than zero.");
-        }
+        validateUserId(userId);
+        BigDecimal normalizedAmount = normalizePositiveAmount(amount, "Top-up amount must be greater than zero.");
 
         Wallet wallet = getOrCreateWallet(userId);
-        wallet.setBalance(wallet.getBalance().add(amount));
+        wallet.setBalance(wallet.getBalance().add(normalizedAmount));
         wallet.setUpdatedAt(LocalDateTime.now());
         Wallet saved = walletRepository.save(wallet);
 
         recordTransaction(
                 saved.getId(),
                 WalletTransactionType.CREDIT,
-                amount,
+                normalizedAmount,
                 reference == null || reference.isBlank() ? "Wallet top-up" : reference.trim()
         );
 
@@ -52,23 +53,22 @@ public class WalletService {
 
     @Transactional
     public WalletDtos.WalletResponse debit(String userId, BigDecimal amount, String reference) {
-        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new BadRequestException("Debit amount must be greater than zero.");
-        }
+        validateUserId(userId);
+        BigDecimal normalizedAmount = normalizePositiveAmount(amount, "Debit amount must be greater than zero.");
 
         Wallet wallet = getOrCreateWallet(userId);
-        if (wallet.getBalance().compareTo(amount) < 0) {
+        if (wallet.getBalance().compareTo(normalizedAmount) < 0) {
             throw new BadRequestException("Insufficient VeloWallet balance.");
         }
 
-        wallet.setBalance(wallet.getBalance().subtract(amount));
+        wallet.setBalance(wallet.getBalance().subtract(normalizedAmount));
         wallet.setUpdatedAt(LocalDateTime.now());
         Wallet saved = walletRepository.save(wallet);
 
         recordTransaction(
                 saved.getId(),
                 WalletTransactionType.DEBIT,
-                amount,
+                normalizedAmount,
                 reference == null || reference.isBlank() ? "Ride payment" : reference.trim()
         );
 
@@ -77,11 +77,29 @@ public class WalletService {
 
     @Transactional
     public List<WalletDtos.WalletTransactionResponse> getTransactions(String userId) {
+        validateUserId(userId);
         Wallet wallet = getOrCreateWallet(userId);
         return transactionRepository.findByWalletIdOrderByCreatedAtDesc(wallet.getId())
                 .stream()
                 .map(this::toTransactionResponse)
                 .toList();
+    }
+
+    private void validateUserId(String userId) {
+        if (userId == null || userId.isBlank()) {
+            throw new BadRequestException("User ID is required for wallet operations.");
+        }
+    }
+
+    private BigDecimal normalizePositiveAmount(BigDecimal amount, String errorMessage) {
+        if (amount == null) {
+            throw new BadRequestException(errorMessage);
+        }
+        BigDecimal normalized = amount.setScale(2, RoundingMode.HALF_UP);
+        if (normalized.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BadRequestException(errorMessage);
+        }
+        return normalized;
     }
 
     private Wallet getOrCreateWallet(String userId) {
